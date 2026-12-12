@@ -81,7 +81,8 @@ async function presentPractice() {
   const v = practiceView(practice, id),
     before = state?.game;
   const steps = before && v.game && sequence(before, v.game);
-  if (!steps || !before || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  // 패의 이동 순서는 판정 과정이므로 OS의 애니메이션 설정과 관계없이 보여 준다.
+  if (!steps || !before) {
     receive(v);
     return;
   }
@@ -138,17 +139,15 @@ function receive(v: View, animated = false) {
     hit(-0.6);
     hit(0, false, 0.09);
     hit(0.6, false, 0.18);
-    if (!matchMedia('(prefers-reduced-motion: reduce)').matches && effect !== 'calm') {
-      app.querySelectorAll('.held,.stack').forEach((el, i) =>
-        el.animate(
-          [
-            { opacity: 0, translate: '0 -50px', rotate: '-12deg' },
-            { opacity: 1, translate: '0 0', rotate: '0deg' },
-          ],
-          { duration: 290, delay: i * 28, fill: 'backwards' },
-        ),
-      );
-    }
+    app.querySelectorAll('.held,.stack').forEach((el, i) =>
+      el.animate(
+        [
+          { opacity: 0, translate: '0 -50px', rotate: '-12deg' },
+          { opacity: 1, translate: '0 0', rotate: '0deg' },
+        ],
+        { duration: 290, delay: i * 28, fill: 'backwards' },
+      ),
+    );
   }
   if (old && v.game) {
     if (v.game.rev !== old.rev && v.game.notes.length) notify(v.game.notes.join(' · '));

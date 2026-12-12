@@ -59,7 +59,7 @@ function animate(el: HTMLElement, frames: Keyframe[], duration: number, delay = 
 }
 export function burst(key: Effect, x = innerWidth / 2, y = innerHeight / 2, delay = 0, big = false) {
   const e = effects[key];
-  if (!e.count || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  if (!e.count) return;
   const ring = overlay('ring');
   ring.style.left = x + 'px';
   ring.style.top = y + 'px';
@@ -111,7 +111,7 @@ export function transition(
     hit(pan, false, 0.15);
     if (s.drawn >= 0) hit(0, special, 0.37);
   } else if (special) hit(pan, true);
-  if (!center || key === 'calm' || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  if (!center) return;
   const rotation = document.querySelector('.normal') ? 0 : seat * 90;
   const x = center.left + center.width / 2,
     y = center.top + center.height / 2;
@@ -200,6 +200,8 @@ export function transition(
     );
     target.animate([{ opacity: 0 }, { opacity: 0 }], { duration: 660 });
   }
+  // '차분하게'도 패 이동은 유지하고 장식 효과만 생략한다.
+  if (key === 'calm') return;
   if (special && !cards.length) burst(key, x, y, 20, true);
   if (special) {
     const stamp = overlay('stamp');

@@ -935,12 +935,6 @@ body:has(dialog[open]) #toast.show {
     gap: 1px;
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  * {
-    animation: none !important;
-    transition: none !important;
-  }
-}
 output {
   display: block;
   color: #ffbd9e;
@@ -1048,17 +1042,15 @@ output {
 .game .pearl:after {
   animation: none;
 }
-@media (prefers-reduced-motion: no-preference) {
-  .finish {
-    animation: result 0.35s 0.85s both;
+.finish {
+  animation: result 0.35s 0.85s both;
+}
+@keyframes result {
+  from {
+    opacity: 0;
   }
-  @keyframes result {
-    from {
-      opacity: 0;
-    }
-    to {
-      opacity: 1;
-    }
+  to {
+    opacity: 1;
   }
 }
 @media (orientation: portrait) {
