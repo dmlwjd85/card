@@ -1,4 +1,4 @@
-import { lineSettings, setRegion, toggleLines, speakCard, stopLine } from './voice';
+import { warmVoice, lineSettings, setRegion, toggleLines, speakCard, stopLine } from './voice';
 import { thinkTime } from './opponent';
 import { perform, sequence } from './solo';
 import '@fontsource/gowun-batang/700.css';
@@ -137,6 +137,7 @@ function receive(v: View, animated = false) {
   app.dataset.online = String(v.online);
   render();
   if (v.game && (!old || old.round !== v.game.round)) {
+    if (v.mode === 'normal' || v.host) warmVoice();
     hit(-0.6);
     hit(0, false, 0.09);
     hit(0.6, false, 0.18);
@@ -297,6 +298,7 @@ function send(type: string, extra: Record<string, unknown> = {}) {
   };
 }
 function settings() {
+  if (state?.game && (state.mode === 'normal' || state.host)) warmVoice();
   const disconnected = state?.seats
     .map((s, i) => (s && !state!.online[i] ? btn('replace:' + i, s.name + ' · AI 교체', 'wide') : ''))
     .join('');

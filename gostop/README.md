@@ -58,7 +58,13 @@ docker run --rm -e GOSTOP_MASTER_PASSWORD -p 3000:3000 bgw-gostop
 
 한 번에 한 줄씩만 읽는다. 손패를 내면 해당 패의 대사를 사용하고 폭탄은 첫 장, 손패 없이 더미만 넘기는 차례는 뒤집힌 패를 기준으로 한다. 판깔기는 공용 판에서 대사를 재생한다. 패를 낼 때와 뒤집을 때 모두 종류와 월별로 효과음을 낸다. 소리를 끄면 자막만 남는다. 대사 자체를 끄면 자막도 숨긴다.
 
-ElevenLabs 음성은 Node.js 22.13 이상에서 미리 생성한다. 플레이 중에는 합성 요청이 없다. 생성된 음원이 없는 패는 기기의 한국어 음성과 자막을 사용한다. 한국어 음성이 없으면 자막으로 표시한다.
+현재 덱은 ElevenLabs MCP에서 eleven_v4로 제작한 10개 배역의 MP3 총 480개를 포함한다. 화자 이름과 배역은 src/cast.ts에 있다. 실제 화자의 나이나 출신지를 표시하지 않는다. 녹음에 쓴 목소리는 충남 Bongpal, 충북 Seolyeon, 경기 Hyerim, 강원 Grandfather Namchun, 전북 Manbo, 전남 Joy, 경북 Kang, 경남 Ju Tae-bal, 제주 MJay, 표준어 Yoori다.
+
+게임을 시작하면 선택한 배역의 음원만 미리 읽는다. 플레이 중에는 API 키나 합성 요청이 필요 없다. 음원을 읽지 못하면 기기의 한국어 음성과 자막을 사용한다. 한국어 음성이 없으면 자막으로 표시한다.
+
+### 추가 음원 제작
+
+아래는 별도 키를 이용하는 Node.js 22.13 이상용 CLI 절차다. 이 도구는 eleven_multilingual_v2를 사용하므로 기존 v4 음원과 연기, 억양, 음량을 비교한 뒤 교체한다.
 
 1. 합성할 환경의 비밀 변수 또는 Git에서 제외된 gostop/.env.local에 ELEVENLABS_API_KEY를 지정한다. 클라이언트에 포함되는 VITE_ 접두사는 사용하지 않는다. 음성 조회와 TTS 권한만 부여한다.
 2. `npm run voice -- --list`로 연결과 음성 ID를 확인한다. 음성 ID를 ELEVENLABS_VOICE_ID로 지정하거나 명령에 `--voice=음성ID`를 붙인다.
