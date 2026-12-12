@@ -1,3 +1,4 @@
+import { lineSettings, setRegion, toggleLines, speakCard, stopLine } from './voice';
 import { thinkTime } from './opponent';
 import { perform, sequence } from './solo';
 import '@fontsource/gowun-batang/700.css';
@@ -7,7 +8,7 @@ import QRCode from 'qrcode';
 import { clearTicket, makeTicket, readTicket, saveTicket } from '../../shared/resume-kit';
 import { score } from './cards';
 import { act } from './engine';
-import { burst, effects, hit, transition, unlock, type Effect } from './fx';
+import { burst, effects, hit, cardHit, transition, unlock, type Effect } from './fx';
 import {
   automate,
   create,
@@ -20,8 +21,8 @@ import {
   type Summary,
   type View,
 } from './room';
-import { skins, type Skin } from './skins';
-import { angle, btn, home, keys, lobby, money, play, setup, tool } from './ui';
+import { skins, warmDeck, type Skin } from './skins';
+import { album, angle, btn, home, keys, lobby, money, play, setup, tool } from './ui';
 
 const app = document.querySelector('main')!,
   dialog = document.querySelector('dialog')!,
@@ -139,17 +140,57 @@ function receive(v: View, animated = false) {
     hit(-0.6);
     hit(0, false, 0.09);
     hit(0.6, false, 0.18);
-    app.querySelectorAll('.held,.stack').forEach((el, i) =>
+    const deck = app.querySelector('.pile')?.getBoundingClientRect();
+    const deal = Array.from(app.querySelectorAll<HTMLElement>('.held,.stack .card'));
+    const rects = deal.map((el) => el.getBoundingClientRect());
+    deal.forEach((el, i) => {
+      const rect = rects[i];
+      const x = deck ? deck.x + deck.width / 2 - rect.x - rect.width / 2 : 0;
+      const y = deck ? deck.y + deck.height / 2 - rect.y - rect.height / 2 : -70;
       el.animate(
         [
-          { opacity: 0, translate: '0 -50px', rotate: '-12deg' },
-          { opacity: 1, translate: '0 0', rotate: '0deg' },
+          { opacity: 0, translate: x + 'px ' + y + 'px', rotate: '-13deg', scale: 0.72 },
+          { opacity: 1, offset: 0.22 },
+          { translate: '0 -3px', rotate: '1deg', scale: 1.02, offset: 0.84 },
+          { translate: '0 0', rotate: '0deg', scale: 1 },
         ],
-        { duration: 290, delay: i * 28, fill: 'backwards' },
-      ),
-    );
+        { duration: 360, delay: i * 25, fill: 'backwards', easing: 'cubic-bezier(.24,.66,.21,1)' },
+      );
+    });
   }
   if (old && v.game) {
+    if (v.game.rev !== old.rev && v.game.round === old.round) {
+      v.game.players.forEach((player, i) => {
+        const prev = old.players[i];
+        if (player.won.length <= prev.won.length) return;
+        const seat = app.querySelector('.seat' + angle(v, i));
+        const delta = score(player.won).total - score(prev.won).total;
+        const target = seat?.querySelector(delta > 0 ? '.name b' : '.name');
+        target?.animate(
+          [
+            { filter: 'brightness(1)' },
+            { filter: 'brightness(1.7)', offset: 0.32 },
+            { filter: 'brightness(1)' },
+          ],
+          { duration: 460, delay: animated ? 0 : 500 },
+        );
+        if (delta > 0 && target) {
+          const pts = document.createElement('span');
+          pts.className = 'points';
+          pts.textContent = '+' + delta;
+          target.append(pts);
+          pts.animate(
+            [
+              { opacity: 0, translate: '0 4px' },
+              { opacity: 1, translate: '0 -4px', offset: 0.24 },
+              { opacity: 1, offset: 0.65 },
+              { opacity: 0, translate: '0 -22px' },
+            ],
+            { duration: 940, delay: animated ? 0 : 510, fill: 'both' },
+          ).onfinish = () => pts.remove();
+        }
+      });
+    }
     if (v.game.rev !== old.rev && v.game.notes.length) notify(v.game.notes.join(' · '));
     if (v.mode === 'normal' || v.host)
       transition(old, v.game, skin, effect, angle(v, old.turn), previous, animated);
@@ -162,6 +203,7 @@ function receive(v: View, animated = false) {
   }
 }
 function reset(clear = true) {
+  stopLine();
   clearTimeout(timer);
   clearTimeout(retry);
   socket?.close();
@@ -259,13 +301,30 @@ function settings() {
     .map((s, i) => (s && !state!.online[i] ? btn('replace:' + i, s.name + ' · AI 교체', 'wide') : ''))
     .join('');
   modal(
-    `<h2>환경 설정</h2><p>화투 스킨</p><div class="pair">${keys.map((k) => btn('skin:' + k, skins[k].name, skin === k ? 'on' : '')).join('')}</div><p>타격 효과</p><div class="pair">${(Object.keys(effects) as Effect[]).map((k) => btn('effect:' + k, effects[k].name, effect === k ? 'on' : '')).join('')}</div><hr><div class="pair">${btn('sound', sound ? '소리 켜짐' : '소리 꺼짐')}${btn('full', '전체 화면')}${btn('help', '게임 방법')}</div>${state?.host ? disconnected : ''}`,
+    `<h2>환경 설정</h2><p>화투 스킨</p><div class="pair">${keys.map((k) => btn('skin:' + k, skins[k].name, skin === k ? 'on' : '')).join('')}</div><p>타격 효과</p><div class="pair">${(Object.keys(effects) as Effect[]).map((k) => btn('effect:' + k, effects[k].name, effect === k ? 'on' : '')).join('')}</div>${lineSettings()}<hr><div class="pair">${btn('sound', sound ? '소리 켜짐' : '소리 꺼짐')}${btn('full', '전체 화면')}${btn('help', '게임 방법')}</div>${state?.host ? disconnected : ''}`,
   );
 }
 function handle(cmd: string) {
   unlock(sound);
   const [key, value] = cmd.split(':');
   switch (key) {
+    case 'sample':
+    case 'listen': {
+      const sample = key === 'listen' ? 0 : Number(value);
+      cardHit(sample);
+      speakCard(sample, true);
+      break;
+    }
+    case 'lines':
+      toggleLines();
+      settings();
+      break;
+    case 'album': {
+      const focus = dialog.querySelector(':focus')?.getAttribute('aria-label');
+      modal(album(skin, Number(value)));
+      if (focus) dialog.querySelector<HTMLElement>(`.album [aria-label="${focus}"]`)?.focus();
+      break;
+    }
     case 'close':
       dialog.close();
       break;
@@ -342,6 +401,7 @@ function handle(cmd: string) {
       skin = value as Skin;
       save('skin', skin);
       render();
+      warmDeck(skin);
       if (dialog.open) settings();
       hit();
       break;
@@ -360,6 +420,7 @@ function handle(cmd: string) {
       else document.documentElement.requestFullscreen?.().catch(() => notify('전체 화면을 지원하지 않아요'));
       break;
     case 'sound':
+      stopLine();
       sound = !sound;
       save('sound', sound ? 'on' : 'off');
       unlock(sound);
@@ -451,6 +512,16 @@ document.addEventListener('pointercancel', () => {
   if (drag) drag.el.style.translate = '';
   drag = undefined;
 });
+dialog.addEventListener('close', stopLine);
+dialog.addEventListener('change', (event) => {
+  const field = event.target;
+  if (field instanceof HTMLSelectElement && field.matches('.speech select')) {
+    setRegion(field.value);
+    settings();
+  }
+  if (field instanceof HTMLSelectElement && field.matches('.album select')) handle('album:' + field.value);
+});
 render();
+warmDeck(skin);
 const code = params.get('room');
 if (code && /^\d{6}$/.test(code)) send('find', { code });

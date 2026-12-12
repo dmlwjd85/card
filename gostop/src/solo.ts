@@ -1,6 +1,7 @@
+import { speakCard } from './voice';
 import { month } from './cards';
 import type { Game } from './engine';
-import { burst, hit, type Effect } from './fx';
+import { burst, hit, cardHit, rustle, type Effect } from './fx';
 import { card, type Skin } from './skins';
 
 export function sequence(before: Game, after: Game) {
@@ -83,8 +84,8 @@ export async function perform(
     }
     return Promise.all(moves);
   }
-  function impact(at: Point, matched: boolean) {
-    hit((at.x - deck.x) / innerWidth, matched);
+  function impact(id: number, at: Point, matched: boolean) {
+    cardHit(id, (at.x - deck.x) / innerWidth, matched);
     burst(effect, at.x, at.y);
     if (before.turn === 0 && matched) navigator.vibrate?.(20);
   }
@@ -94,6 +95,8 @@ export async function perform(
     if (ai) board.querySelector('.gameTop b')!.textContent = before.players[before.turn].name + ' · 차례';
     if (thrown.length) {
       layer.dataset.stage = 'throw';
+      speakCard(thrown[0]);
+      rustle();
       bar.textContent = before.players[before.turn].name + ' · ' + month(thrown[0]) + '월';
       await Promise.all(
         thrown.map(async (c, i) => {
@@ -135,14 +138,15 @@ export async function perform(
           const matched = before.floor.some((f) => month(f) === month(c));
           if (!i) {
             layer.dataset.stage = 'impact';
-            impact(at, matched);
-          }
+            impact(c, at, matched);
+          } else cardHit(c, pan);
           await move(el, [frame(at, w, 3, 0.97), frame(at, w, -2, 1.055), frame(at, w)], 105);
         }),
       );
     }
     if (draw >= 0) {
       layer.dataset.stage = 'flip';
+      rustle();
       bar.textContent = '더미 뒤집기';
       const at = landing(draw);
       const el = piece(draw, at, true);
@@ -157,11 +161,13 @@ export async function perform(
       await move(el, [{ ...frame(deck, w), easing: 'ease-out' }, frame(up, w, -5, 1.38)], 245);
       layer.dataset.stage = 'reveal';
       await move(el, [{ ...frame(up, w, -5, 1.38), offset: 0.32, easing: 'ease-in' }, frame(at, w, 2)], 245);
-      impact(at, won.includes(draw));
+      if (!thrown.length && !before.played.length) speakCard(draw);
+      impact(draw, at, won.includes(draw));
       await move(el, [frame(at, w, 2), frame(at, w, 0, 1.045), frame(at, w)], 100);
     }
     if (won.length) {
       layer.dataset.stage = 'gather';
+      rustle();
       bar.textContent = before.players[before.turn].name + ' · ' + won.length + '장 획득';
       const bundle = { x: deck.x * 0.5 + actor.x * 0.5, y: deck.y * 0.5 + actor.y * 0.5, w: w * 0.94 };
       const collected = won.map((c, i) => {

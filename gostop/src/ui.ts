@@ -1,5 +1,5 @@
 import { coordinates, visibleFloor } from './floor';
-import { groups, kind, label, month, same, score } from './cards';
+import { groups, kind, label, month, months, same, score } from './cards';
 import { moves, type Game } from './engine';
 import { positions, side, type View } from './room';
 import { card, skins, type Skin } from './skins';
@@ -42,9 +42,20 @@ export function home(skin: Skin, sound: boolean, resume: string) {
  ${btn('table', icon('table') + '<span>판깔기 모드<small>공용 태블릿과 개인 스마트폰</small></span>' + icon('right'), 'jade')}
  <div class="pair">${btn('join', icon('enter') + '방 입장')}${btn('solo', '혼자 연습')}</div>
  </div></div>
- <div class="collection"><div class="fan">${[8, 28, 0].map((c) => card(c, skin)).join('')}</div>
+ <div class="collection"><button class="fan" data-cmd="album:0" aria-label="화투패 보기">${[8, 28, 0].map((c) => card(c, skin)).join('')}<span class="inspect">${icon('expand')} 패 보기</span></button>
  <div class="switch">${keys.map((k) => btn('skin:' + k, skins[k].name, k === skin ? 'on' : '')).join('')}</div></div></div>
  <footer>2–4인 · 맞고 / 고스톱 / 광팔이 ${btn('master', icon('lock') + '진행 중인 방', 'quiet')}</footer></section>`;
+}
+export function album(skin: Skin, page: number) {
+  const ids = page ? [0, 1, 2, 3].map((i) => 4 * (page - 1) + i) : [0, 8, 28, 40, 44];
+  const choices = ['오광', ...months.map((m, i) => i + 1 + '월 ' + m)];
+  return `<div class="album">
+  <h2>${skins[skin].name}</h2>
+  <div class="faces">${ids.map((id) => `<figure><button class="sample" data-cmd="sample:${id}" aria-label="${label(id)} 대사 듣기">${card(id, skin)}</button><figcaption>${page ? kind(id) : month(id) + '월 ' + months[month(id) - 1]}</figcaption></figure>`).join('')}</div>
+  <nav aria-label="화투패 보기">
+  ${tool('album:' + ((page + 12) % 13), 'back', '이전')}
+  <select aria-label="월 선택">${choices.map((name, i) => `<option value="${i}" ${page === i ? 'selected' : ''}>${name}</option>`).join('')}</select>
+  ${tool('album:' + ((page + 1) % 13), 'back', '다음')}</nav></div>`;
 }
 export function setup(mode: string) {
   return `<form data-form="${mode}"><h2>${mode === 'solo' ? '혼자 연습' : mode === 'normal' ? '일반 모드' : '판깔기 모드'}</h2>

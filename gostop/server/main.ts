@@ -17,6 +17,7 @@ const server = createServer(async (req, res) => {
     js: 'text/javascript',
     css: 'text/css',
     webp: 'image/webp',
+    mp3: 'audio/mpeg',
     woff2: 'font/woff2',
     txt: 'text/plain; charset=utf-8',
   };

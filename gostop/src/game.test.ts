@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { act, bot, deal, moves } from './engine';
 import { score, kinds } from './cards';
 import { create, view, expired, TTL, side } from './room';
-import { skins, card, type Skin } from './skins';
+import { skins, card, faceUrl, type Skin } from './skins';
 
 const seats = [0, 1, 2, 3].map((i) => ({ name: '이름' + i, uid: 'secret' + i, bot: false }));
 describe('판정', () => {
@@ -90,8 +90,18 @@ describe('좌석과 공개 범위', () => {
     expect(expired(r, r.active + TTL - 1)).toBe(false);
     expect(expired(r, r.active + 20 * 60000)).toBe(true);
   });
-  it('모든 스킨에 같은 패 48장', () => {
-    for (const skin of Object.keys(skins) as Skin[])
-      kinds.forEach((_, id) => expect(card(id, skin)).toContain('data-id="' + id + '"'));
+  it('모든 스킨의 48장이 전용 원화를 사용하고 같은 월 일반 피만 공유한다', () => {
+    const all = new Set<string>();
+    for (const skin of Object.keys(skins) as Skin[]) {
+      const deck = kinds.map((k, id) => {
+        const url = faceUrl(id, skin);
+        expect(url).toMatch(/\.webp(?:\?|$)/);
+        expect(all.has(url)).toBe(k === '피' && kinds[id - 1] === '피');
+        all.add(url);
+        expect(card(id, skin)).toContain(`data-id="${id}"><img draggable="false" src="${url}"`);
+        return url;
+      });
+      expect(new Set(deck).size).toBe(37);
+    }
   });
 });

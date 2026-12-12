@@ -1,3 +1,5 @@
+import { group, month } from './cards';
+import { speakCard } from './voice';
 import type { Game } from './engine';
 import { card, type Skin } from './skins';
 
@@ -11,7 +13,11 @@ let audio: AudioContext | undefined;
 let sound = true;
 export function unlock(enabled: boolean) {
   sound = enabled;
-  if (!enabled || !window.AudioContext) return;
+  if (!enabled) {
+    if (audio?.state === 'running') void audio.suspend();
+    return;
+  }
+  if (!window.AudioContext) return;
   audio ??= new AudioContext();
   if (audio.state === 'suspended') void audio.resume();
 }
@@ -107,9 +113,15 @@ export function transition(
     (prev.phase === 'pick' && prev.drawn === -1);
   const center = document.querySelector('.pile')?.getBoundingClientRect();
   const pan = [0, -0.8, 0, 0.8][seat];
-  if (!animated && (fly || (prev.phase === 'play' && !s.played.length))) {
-    hit(pan, false, 0.15);
-    if (s.drawn >= 0) hit(0, special, 0.37);
+  if (!animated && (fly || (prev.phase === 'play' && !s.played.length && prev.deck.length > s.deck.length))) {
+    if (prev.phase === 'play' && s.played.length) {
+      speakCard(s.played[0]);
+      s.played.forEach((id, i) => cardHit(id, pan, false, 0.15 + i * 0.038));
+    } else if (!s.played.length && s.drawn >= 0) speakCard(s.drawn);
+    if (s.drawn >= 0) {
+      rustle(0.22);
+      cardHit(s.drawn, 0, special, 0.37);
+    }
   } else if (special) hit(pan, true);
   if (!center) return;
   const rotation = document.querySelector('.normal') ? 0 : seat * 90;
@@ -244,4 +256,50 @@ export function transition(
     hit(-0.4, true, 0.28);
     hit(0.4, true, 0.45);
   }
+}
+
+// 장마다 다른 오음계 음높이와 잔향. 광은 긴 화음, 띠는 연속 발현, 피는 짧은 나무 소리.
+export function cardHit(id: number, pan = 0, strong = false, delay = 0) {
+  hit(pan, strong, delay);
+  if (!sound || !audio) return;
+  const a = audio;
+  const out = a.createStereoPanner();
+  out.pan.value = pan;
+  out.connect(a.destination);
+  const start = a.currentTime + delay;
+  const base = [196, 220, 247, 293.66, 329.63, 392, 440, 494, 587.33, 659.26, 784, 880][month(id) - 1];
+  const tone = base * [1, 1.5, 0.75, 0.5][id % 4];
+  const notes = [[1, 1.5, 2, 3], [1, 1.5], [1, 2], [1]][group(id)];
+  notes.forEach((ratio, i) => {
+    const osc = a.createOscillator(),
+      g = a.createGain();
+    const t = start + i * 0.046;
+    osc.type = group(id) === 3 ? 'triangle' : 'sine';
+    osc.frequency.setValueAtTime(tone * ratio * 1.035, t);
+    osc.frequency.exponentialRampToValueAtTime(tone * ratio, t + 0.04);
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(0.105 / (i + 1), t + 0.005);
+    const duration = [0.66, 0.34, 0.25, 0.13][group(id)];
+    g.gain.exponentialRampToValueAtTime(0.0001, t + duration);
+    osc.connect(g).connect(out);
+    osc.start(t);
+    osc.stop(t + duration);
+  });
+}
+export function rustle(delay = 0) {
+  if (!sound || !audio) return;
+  const a = audio,
+    t = a.currentTime + delay;
+  const buf = a.createBuffer(1, Math.floor(a.sampleRate * 0.155), a.sampleRate);
+  const data = buf.getChannelData(0);
+  for (let i = 0; i < data.length; i++)
+    data[i] = (Math.random() - 0.5) * 0.2 * Math.sin((Math.PI * i) / data.length) ** 2;
+  const src = a.createBufferSource(),
+    filter = a.createBiquadFilter();
+  filter.type = 'bandpass';
+  filter.frequency.setValueAtTime(4600, t);
+  filter.frequency.exponentialRampToValueAtTime(950, t + 0.15);
+  src.buffer = buf;
+  src.connect(filter).connect(a.destination);
+  src.start(t);
 }
