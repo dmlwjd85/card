@@ -1,0 +1,1 @@
+export const PIN_SHA256 = 'cc8fcb824ab5150c2d90d67324892a911bea2c697fab8835e3752d721d99453d';
