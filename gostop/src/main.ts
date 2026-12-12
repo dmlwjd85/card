@@ -1,3 +1,4 @@
+import { perform, sequence } from './solo';
 import '@fontsource/gowun-batang/700.css';
 import '@fontsource/east-sea-dokdo/400.css';
 import './style.css';
@@ -13,7 +14,7 @@ import {
   side,
   start,
   TTL,
-  view,
+  practiceView,
   type Room,
   type Summary,
   type View,
@@ -28,7 +29,7 @@ const params = new URL(location.href).searchParams;
 const base = location.origin + location.pathname;
 const pref = (key: string) => localStorage.getItem('gs-' + key);
 const save = (key: string, v: string) => localStorage.setItem('gs-' + key, v);
-let skin: Skin = keys.find((k) => k === pref('skin')) ?? 'modern';
+let skin: Skin = keys.find((k) => k === pref('skin')) ?? 'pearl';
 let effect: Effect = (Object.keys(effects) as Effect[]).find((k) => k === pref('effect')) ?? 'silk';
 let sound = pref('sound') !== 'off';
 let state: View | undefined,
@@ -74,10 +75,28 @@ function render() {
         ticket && /^\d{6}$/.test(ticket.room) && Date.now() - ticket.savedAt < TTL ? ticket.room : '',
       );
 }
-function receive(v: View) {
+async function presentPractice() {
+  if (!practice) return;
+  const v = practiceView(practice, id),
+    before = state?.game;
+  const steps = before && v.game && sequence(before, v.game);
+  if (!steps || !before || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    receive(v);
+    return;
+  }
+  app.inert = true;
+  clearTimeout(timer);
+  try {
+    await perform(app, play(v, skin), before, steps, skin, effect);
+  } finally {
+    app.inert = false;
+    receive(v, true);
+  }
+}
+function receive(v: View, animated = false) {
   const old = state?.game;
   const previous = new Map<number, DOMRect>();
-  if (old && old.rev !== v.game?.rev) {
+  if (!animated && old && old.rev !== v.game?.rev) {
     for (const el of document.querySelectorAll<HTMLElement>('.felt [data-id]'))
       previous.set(Number(el.dataset.id), el.getBoundingClientRect());
   }
@@ -132,13 +151,17 @@ function receive(v: View) {
   }
   if (old && v.game) {
     if (v.game.rev !== old.rev && v.game.notes.length) notify(v.game.notes.join(' · '));
-    if (v.mode === 'normal' || v.host) transition(old, v.game, skin, effect, angle(v, old.turn), previous);
+    if (v.mode === 'normal' || v.host)
+      transition(old, v.game, skin, effect, angle(v, old.turn), previous, animated);
   }
   if (practice) {
     clearTimeout(timer);
-    timer = window.setTimeout(() => {
-      if (practice && automate(practice)) receive(view(practice, id));
-    }, 1250);
+    timer = window.setTimeout(
+      () => {
+        if (practice && automate(practice)) void presentPractice();
+      },
+      animated ? 520 : 1250,
+    );
   }
 }
 function reset(clear = true) {
@@ -280,14 +303,14 @@ function handle(cmd: string) {
     case 'start':
       if (practice) {
         start(practice);
-        receive(view(practice, id));
+        receive(practiceView(practice, id));
       } else send('start');
       break;
     case 'move':
       if (!state?.game || (socket && socket.readyState !== WebSocket.OPEN)) return;
       navigator.vibrate?.(16);
       if (practice) {
-        if (act(practice.game!, 0, state.game.rev, value)) receive(view(practice, id));
+        if (!app.inert && act(practice.game!, 0, state.game.rev, value)) void presentPractice();
       } else send('act', { move: value, rev: state.game.rev });
       break;
     case 'replace':
@@ -392,7 +415,7 @@ document.addEventListener('submit', (e) => {
     socket = undefined;
     practice = create('', id, '나', 'normal', n, rules);
     start(practice);
-    receive(view(practice, id));
+    receive(practiceView(practice, id));
   } else send('create', { mode, name, n, rules });
 });
 let active = 0;
@@ -419,13 +442,13 @@ document.addEventListener('pointerup', (e) => {
   if (!drag) return;
   const { el, y } = drag;
   drag = undefined;
-  el.style.translate = '';
   if (y - e.clientY > 32) {
     const skip = (e: Event) => e.stopPropagation();
     el.addEventListener('click', skip, { once: true });
     window.setTimeout(() => el.removeEventListener('click', skip), 300);
     handle(el.dataset.cmd!);
   }
+  el.style.translate = '';
 });
 document.addEventListener('pointercancel', () => {
   if (drag) drag.el.style.translate = '';

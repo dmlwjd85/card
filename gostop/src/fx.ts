@@ -109,6 +109,7 @@ export function transition(
   key: Effect,
   seat: number,
   previous: Map<number, DOMRect>,
+  animated = false,
 ) {
   if (prev.rev === s.rev || prev.round !== s.round) return;
   const special = s.notes.length > 0;
@@ -117,7 +118,7 @@ export function transition(
     (prev.phase === 'pick' && prev.drawn === -1);
   const center = document.querySelector('.pile')?.getBoundingClientRect();
   const pan = [0, -0.8, 0, 0.8][seat];
-  if (fly || (prev.phase === 'play' && !s.played.length)) {
+  if (!animated && (fly || (prev.phase === 'play' && !s.played.length))) {
     hit(pan, false, 0.15);
     if (s.drawn >= 0) hit(0, special, 0.37);
   } else if (special) hit(pan, true);
@@ -125,10 +126,12 @@ export function transition(
   const rotation = document.querySelector('.normal') ? 0 : seat * 90;
   const x = center.left + center.width / 2,
     y = center.top + center.height / 2;
-  const cards = [
-    ...(fly && prev.phase === 'play' ? s.played : []),
-    ...(s.drawn >= 0 && prev.drawn !== s.drawn ? [s.drawn] : []),
-  ];
+  const cards = animated
+    ? []
+    : [
+        ...(fly && prev.phase === 'play' ? s.played : []),
+        ...(s.drawn >= 0 && prev.drawn !== s.drawn ? [s.drawn] : []),
+      ];
   for (const id of cards) {
     const drawn = id === s.drawn;
     const target = document.querySelector<HTMLElement>('.felt [data-id="' + id + '"]');
@@ -181,7 +184,7 @@ export function transition(
   }
   // 바닥패를 이전 위치에 남겼다가 손패와 함께 자리로 보낸다.
   const normal = !!document.querySelector('.normal');
-  for (const id of prev.floor) {
+  for (const id of animated ? [] : prev.floor) {
     if (s.floor.includes(id)) continue;
     const from = previous.get(id);
     const target = document.querySelector<HTMLElement>('.won [data-id="' + id + '"]');

@@ -68,3 +68,8 @@ export function view(r: Room, uid: string, connected = (id: string) => !!id): Vi
     },
   };
 }
+
+// 네트워크 직렬화를 거치지 않는 연습에서도 직전 화면은 판정 중 바뀌면 안 된다.
+export function practiceView(room: Room, uid: string) {
+  return structuredClone(view(room, uid));
+}

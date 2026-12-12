@@ -1,3 +1,4 @@
+import { visibleFloor } from './solo';
 import { groups, kind, label, month, same, score } from './cards';
 import { moves, type Game } from './engine';
 import { positions, side, type View } from './room';
@@ -143,7 +144,8 @@ export function play(v: View, skin: Skin) {
           ? '바닥패 선택'
           : '차례';
   const me = s.players[v.me];
-  const months = [...new Set(s.floor.map(month))];
+  const floor = v.code ? s.floor : visibleFloor(s);
+  const months = [...new Set(floor.map(month))];
   const split = Math.ceil(months.length / 2);
   function field(items: number[]) {
     return (
@@ -151,7 +153,7 @@ export function play(v: View, skin: Skin) {
       items
         .map(
           (m) =>
-            `<div class="stack">${s.floor
+            `<div class="stack">${floor
               .filter((c) => month(c) === m)
               .map((c, i) => `<div style="--i:${i}">${card(c, skin)}</div>`)
               .join('')}</div>`,

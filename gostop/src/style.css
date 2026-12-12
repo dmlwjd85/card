@@ -1099,3 +1099,32 @@ output {
     white-space: normal;
   }
 }
+
+.solo-layer,
+.solo-layout {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+}
+.solo-layout {
+  visibility: hidden;
+}
+.solo-layer {
+  z-index: 4;
+  overflow: hidden;
+}
+.solo-piece {
+  position: absolute;
+  top: 0;
+  left: 0;
+  aspect-ratio: 5/8;
+  perspective: 600px;
+  filter: drop-shadow(0 5px 4px #0006);
+}
+.solo-piece .card,
+.solo-piece .reverse {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  backface-visibility: hidden;
+}
