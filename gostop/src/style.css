@@ -608,12 +608,42 @@ body:has(dialog[open]) #toast.show {
 }
 .center {
   position: absolute;
-  inset: 23% 21%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 2cqw;
-  --w: min(14cqh, calc(44cqw / (var(--cols) + 1)));
+  inset: 22% 20%;
+  container-type: size;
+}
+.center .pile,
+.stack {
+  --w: min(9.3cqw, 24.8cqh);
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+  width: var(--w);
+  aspect-ratio: 5/8;
+}
+.center .stack {
+  left: calc(50% + var(--x) * var(--w));
+  top: calc(50% + var(--y) * var(--w));
+}
+@container (aspect-ratio < 1.88) {
+  .center .pile,
+  .center .stack {
+    --w: min(13cqw, 16.5cqh);
+  }
+  .center .stack {
+    left: calc(50% + var(--mx) * var(--w));
+    top: calc(50% + var(--my) * var(--w));
+  }
+}
+@container (aspect-ratio < 1.01) {
+  .center .pile,
+  .center .stack {
+    --w: min(16cqw, 12.4cqh);
+  }
+  .center .stack {
+    left: calc(50% + var(--nx) * var(--w));
+    top: calc(50% + var(--ny) * var(--w));
+  }
 }
 .pile {
   position: relative;
@@ -639,23 +669,8 @@ body:has(dialog[open]) #toast.show {
   font: 700 calc(var(--w) * 0.4) var(--serif);
   padding: 0.04em 0.16em;
 }
-.floor {
-  display: grid;
-  grid-template-columns: repeat(calc(var(--cols) / 2), var(--w));
-  gap: min(3cqh, 2cqw) calc(var(--w) * 0.22);
-}
-.stack {
-  position: relative;
-  width: var(--w);
-  aspect-ratio: 5/8;
-}
-.stack > div {
-  position: absolute;
-  inset: 0;
-  translate: calc(var(--i) * 11%) calc(var(--i) * 6%);
-  rotate: calc(var(--i) * 5deg);
-}
 .notice {
+  z-index: 4;
   position: absolute;
   top: 50%;
   left: 50%;
@@ -811,12 +826,11 @@ body:has(dialog[open]) #toast.show {
   }
   .normal .center {
     inset: 20% 17%;
-    --w: min(21cqh, calc(51cqw / (var(--cols) + 1)));
   }
   .normal .seat0,
   .normal .seat2 {
     --sw: 64cqw;
-    --sh: 23cqw;
+    --sh: min(23cqw, 18.5cqh);
   }
   .normal .seat0 {
     bottom: 10%;
@@ -931,10 +945,6 @@ output {
   display: block;
   color: #ffbd9e;
   margin-top: 1em;
-}
-.floor {
-  align-items: center;
-  justify-content: center;
 }
 .group i {
   font-size: clamp(10px, 17cqh, 18px);
@@ -1054,14 +1064,21 @@ output {
 @media (orientation: portrait) {
   .normal.players2 .center {
     inset: 22% 2%;
-    --w: min(15cqh, calc(81cqw / (var(--cols) + 1)));
   }
   .normal.players2 .seat0,
   .normal.players2 .seat2 {
     --sw: 90cqw;
   }
-  .normal.players2 .hand:has(.held:nth-child(6)) .held {
-    width: min(16%, 26cqh);
+  .normal .hand:has(.held:nth-child(6)) {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-rows: repeat(2, minmax(0, 1fr));
+    justify-items: center;
+    column-gap: 1vw;
+    width: min(100%, 42dvh);
+  }
+  .normal .hand:has(.held:nth-child(6)) .held {
+    width: min(100%, 27cqh);
   }
 }
 @media (orientation: landscape) and (max-height: 580px) {
@@ -1091,7 +1108,6 @@ output {
   }
   .normal.players2 .center {
     inset: 4% 24%;
-    --w: min(24cqh, calc(42cqw / (var(--cols) + 1)));
   }
   .normal.players2 .name {
     max-width: 100%;

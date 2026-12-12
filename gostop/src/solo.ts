@@ -3,12 +3,6 @@ import type { Game } from './engine';
 import { burst, hit, type Effect } from './fx';
 import { card, type Skin } from './skins';
 
-// 선택 대기 중에도 앞서 내려놓은 패와 이미 맞춘 쌍은 판 위에 둔다.
-export function visibleFloor(s: Game) {
-  if (s.phase !== 'pick') return s.floor;
-  return [...s.floor, ...s.pending, ...(s.drawn < 0 ? s.played : [s.drawn])];
-}
-
 export function sequence(before: Game, after: Game) {
   if (before.round !== after.round || before.rev === after.rev) return;
   const play = before.phase === 'play' && before.deck.length !== after.deck.length;
@@ -69,45 +63,12 @@ export async function perform(
     pieces.set(c, { el, point });
     return el;
   }
-  function landing(c: number, index = 0): Point {
-    const match =
-      before.floor.find((f) => month(f) === month(c) && won.includes(f)) ??
-      before.floor.find((f) => month(f) === month(c));
-    const base =
-      match === undefined
-        ? pieces.get(thrown.find((f) => month(f) === month(c))!)?.point
-        : center(locate(board, match)!);
-    if (base) return { x: base.x + w * (0.15 + index * 0.08), y: base.y - w * 0.12, w };
-    // 다음 배치가 아직 판 위에 있는 다른 월과 겹치면 빈 곳에 먼저 내려놓는다.
-    const dest = locate(end, c);
-    const wanted = dest?.closest('.floor') ? center(dest) : { x: deck.x - w * 1.15, y: deck.y, w };
-    const occupied = [
-      deck,
-      ...Array.from(board.querySelectorAll('.floor .card'), center),
-      ...Array.from(pieces.values(), (p) => p.point),
-    ];
-    const space = board.querySelector('.felt')!.getBoundingClientRect();
-    const candidates = [wanted];
-    for (const sign of [-1, 1]) {
-      for (let i = 1; i <= 5; i++)
-        for (const row of [-1, 1]) {
-          const x = deck.x + sign * i * w * 1.15,
-            y = deck.y + row * w * 0.92;
-          if (x > space.left + w * 0.55 && x < space.right - w * 0.55) candidates.push({ x, y, w });
-        }
-    }
-    const cost = (p: Point) =>
-      Math.hypot(p.x - wanted.x, p.y - wanted.y) +
-      occupied.reduce((total, q) => {
-        const overlapX = Math.max(0, (p.w + q.w) * 0.52 - Math.abs(p.x - q.x));
-        const overlapY = Math.max(0, (p.w + q.w) * 0.82 - Math.abs(p.y - q.y));
-        return total + (overlapX * overlapY * 20) / w;
-      }, 0);
-    return candidates.sort((a, b) => cost(a) - cost(b))[0];
+  function landing(c: number) {
+    return center(end.querySelector('[data-place="' + c + '"]')!);
   }
   function align() {
     const moves: Promise<Animation>[] = [];
-    for (const target of end.querySelectorAll<HTMLElement>('.felt .card, .hand .card')) {
+    for (const target of end.querySelectorAll<HTMLElement>('.won .card, .hand .card')) {
       const id = Number(target.dataset.id);
       if (won.includes(id)) continue;
       const placed = pieces.get(id);
@@ -129,15 +90,29 @@ export async function perform(
   }
   try {
     const bar = board.querySelector<HTMLElement>('.bar')!;
+    const ai = before.players[before.turn].bot;
+    if (ai) board.querySelector('.gameTop b')!.textContent = before.players[before.turn].name + ' · 차례';
     if (thrown.length) {
       layer.dataset.stage = 'throw';
       bar.textContent = before.players[before.turn].name + ' · ' + month(thrown[0]) + '월';
       await Promise.all(
         thrown.map(async (c, i) => {
-          const at = landing(c, i);
+          const at = landing(c);
           const held = locate(board, c);
           const origin = held ? center(held) : { ...actor, w: w * 0.74 };
-          const el = piece(c, at);
+          const el = piece(c, at, ai);
+          if (ai) {
+            void move(
+              el.querySelector<HTMLElement>('.reverse')!,
+              [{ transform: 'rotateY(0deg)' }, { transform: 'rotateY(180deg)' }],
+              240,
+            );
+            void move(
+              el.querySelector<HTMLElement>('.card')!,
+              [{ transform: 'rotateY(-180deg)' }, { transform: 'rotateY(0deg)' }],
+              240,
+            );
+          }
           await move(
             el,
             [
@@ -154,7 +129,7 @@ export async function perform(
               },
               { ...frame(at, w, 3, 0.97) },
             ],
-            260,
+            ai ? 410 : 260,
             i * 38,
           );
           const matched = before.floor.some((f) => month(f) === month(c));

@@ -1,13 +1,15 @@
 import { expect, it } from 'vitest';
 import { act, defaults } from './engine';
 import { create, practiceView, start } from './room';
-import { sequence, visibleFloor } from './solo';
+import { sequence } from './solo';
+import { visibleFloor, placeCards } from './floor';
 
 function fixture(floor: number[], draw: number) {
   const r = create('', 'me', '나', 'normal', 2, defaults);
   start(r);
   const g = r.game!;
   g.floor = floor;
+  g.places = placeCards(floor);
   g.players[0].hand = [0, 8];
   g.deck = [35, draw];
   const snapshot = () => practiceView(r, 'me').game!;

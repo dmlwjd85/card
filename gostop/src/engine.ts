@@ -1,3 +1,5 @@
+import { choose } from './opponent';
+import { placeCards, visibleFloor, type Places } from './floor';
 import { group, kind, month, same, score } from './cards';
 
 export type Seat = { uid: string; name: string; bot: boolean };
@@ -23,6 +25,7 @@ export type Game = {
   seller: number;
   deck: number[];
   floor: number[];
+  places: Places;
   phase: Phase;
   rev: number;
   winner: number;
@@ -85,6 +88,7 @@ export function deal(seats: Seat[], rules = defaults, prev?: Game): Game {
     notes: [],
     bill: [],
     floor,
+    places: placeCards(floor),
     deck,
     stuck: {},
     played: [],
@@ -261,6 +265,7 @@ export function act(s: Game, i: number, rev: number, move: string) {
   if (s.rev !== rev || i !== s.turn || !moves(s).includes(move)) return false;
   const p = s.players[i],
     c = Number(move.replace(/^\D+/, ''));
+  const previous = placeCards(visibleFloor(s), s.places);
   s.rev++;
   s.notes = [];
   if (move === 'stay') s.turn = next(s, i);
@@ -299,22 +304,10 @@ export function act(s: Game, i: number, rev: number, move: string) {
     s.drawn = -1;
     resolve(s);
   }
+  // 수거될 패도 이번 동작에서 어디에 떨어지는지 모든 화면에 전달한다.
+  s.places = placeCards([...visibleFloor(s), ...s.played, ...(s.drawn < 0 ? [] : [s.drawn])], previous);
   return true;
 }
 export function bot(s: Game) {
-  const legal = moves(s);
-  const p = s.players[s.turn];
-  if (s.phase === 'sell')
-    return legal.includes('stay') && p.hand.some((c) => group(c) === 0) ? 'stay' : 'sell';
-  if (s.phase === 'decide') return p.go === 0 && p.hand.length > 2 ? 'go' : 'stop';
-  const weight = (c: number) => [6, 4, 3, kind(c) === '쌍피' ? 5 : 1][group(c)];
-  const rank = (move: string) => {
-    const c = Number(move.slice(4));
-    if (move.startsWith('bomb')) return 100;
-    if (move.startsWith('pick')) return weight(c);
-    if (!move.startsWith('play')) return 0;
-    const match = same(s.floor, c);
-    return match.length ? weight(c) + Math.max(...match.map(weight)) : -weight(c);
-  };
-  return legal.sort((a, b) => rank(b) - rank(a))[0];
+  return choose(s, moves(s));
 }

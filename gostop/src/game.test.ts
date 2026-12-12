@@ -58,9 +58,15 @@ describe('판정', () => {
     for (let round = 1; round <= 100; round++) {
       let steps = 0;
       while (s.phase !== 'end') {
+        const old = s.places;
         const valid = moves(s);
         const move = round % 2 ? bot(s) : valid[(steps + round) % valid.length];
         if (!act(s, s.turn, s.rev, move) || ++steps > 100) throw Error('교착');
+        for (const c of s.floor) {
+          if (!s.places[c] || s.places[c].slot > 11 || s.places[c].layer > 3) throw Error('바닥 자리 오류');
+          if (old[c] && (old[c].slot !== s.places[c].slot || old[c].layer !== s.places[c].layer))
+            throw Error('바닥패 이동');
+        }
         const all = [...s.floor, ...s.deck, ...s.pending, ...s.players.flatMap((p) => [...p.hand, ...p.won])];
         if (s.phase === 'pick') all.push(...(s.drawn < 0 ? s.played : [s.drawn]));
         if (all.length !== 48 || new Set(all).size !== 48) throw Error('패 누락');

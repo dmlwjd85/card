@@ -1,4 +1,4 @@
-import { visibleFloor } from './solo';
+import { coordinates, visibleFloor } from './floor';
 import { groups, kind, label, month, same, score } from './cards';
 import { moves, type Game } from './engine';
 import { positions, side, type View } from './room';
@@ -144,35 +144,28 @@ export function play(v: View, skin: Skin) {
           ? '바닥패 선택'
           : '차례';
   const me = s.players[v.me];
-  const floor = v.code ? s.floor : visibleFloor(s);
-  const months = [...new Set(floor.map(month))];
-  const split = Math.ceil(months.length / 2);
-  function field(items: number[]) {
-    return (
-      '<div class="floor">' +
-      items
-        .map(
-          (m) =>
-            `<div class="stack">${floor
-              .filter((c) => month(c) === m)
-              .map((c, i) => `<div style="--i:${i}">${card(c, skin)}</div>`)
-              .join('')}</div>`,
-        )
-        .join('') +
-      '</div>'
-    );
-  }
-  const status = s.players[s.turn].name + ' · ' + title;
+  const floor = visibleFloor(s);
+  const field = Object.entries(s.places)
+    .map(([id, place]) => {
+      const { x, y, midX, midY, narrowX, narrowY } = coordinates(place);
+      const c = Number(id);
+      const style = `--x:${x};--y:${y};--mx:${midX};--my:${midY};--nx:${narrowX};--ny:${narrowY};z-index:${place.layer}`;
+      return `<div class="stack" data-place="${c}" style="${style}">${floor.includes(c) ? card(c, skin) : ''}</div>`;
+    })
+    .join('');
+  const actor = s.players[s.turn];
+  const thinking = actor.bot && s.phase !== 'end';
+  const status = actor.name + ' · ' + (thinking ? (s.phase === 'play' ? '패 고르는 중' : '고민 중') : title);
   return `<section class="game players${s.players.length} ${phone ? 'phone' : table ? 'table' : 'normal'}">
  <div class="gameTop">${tool('leave', 'back', '나가기')}<span>${v.code || '연습'} · ${s.round}판</span><b>${phone ? me.name + ' · ' + score(me.won).total + '점 · ' + money(me.cash) : status}</b>${btn('score', '점수', 'quiet')}${tool('settings', 'settings', '설정')}</div>
  ${
    phone
      ? ''
      : `<div class="felt">${s.players.map((_, i) => plaque(v, i, skin)).join('')}
- <div class="center" style="--cols:${2 * Math.ceil(split / 2)}">
- ${field(months.slice(0, split))}
+ <div class="center">
+ <div class="floor">${field}</div>
  <div class="pile" style="--depth:${Math.ceil(s.deck.length / 3)}px"><i>${s.deck.length}</i></div>
- ${field(months.slice(split))}</div>
+ </div>
  ${s.phase === 'sell' ? '<div class="notice">' + status + '</div>' : ''}</div>`
  }
  ${table ? '' : `<div class="rack">${hand(s, v.me, skin)}</div>`}${s.phase === 'end' ? result(v) : ''}</section>`;

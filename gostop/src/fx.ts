@@ -1,11 +1,10 @@
-import { month } from './cards';
 import type { Game } from './engine';
 import { card, type Skin } from './skins';
 
 export const effects = {
-  silk: { name: '금빛 잔향', colors: ['#ffdf8a', '#fff7d9', '#ff9438'], count: 18, force: 3 },
-  fire: { name: '불꽃놀이', colors: ['#ff472b', '#ffab4b', '#ffeb98'], count: 36, force: 6 },
-  calm: { name: '차분하게', colors: [], count: 0, force: 0 },
+  silk: { name: '금빛 잔향', colors: ['#ffdf8a', '#fff7d9', '#ff9438'], count: 18 },
+  fire: { name: '불꽃놀이', colors: ['#ff472b', '#ffab4b', '#ffeb98'], count: 36 },
+  calm: { name: '차분하게', colors: [], count: 0 },
 };
 export type Effect = keyof typeof effects;
 let audio: AudioContext | undefined;
@@ -60,7 +59,7 @@ function animate(el: HTMLElement, frames: Keyframe[], duration: number, delay = 
 }
 export function burst(key: Effect, x = innerWidth / 2, y = innerHeight / 2, delay = 0, big = false) {
   const e = effects[key];
-  if (!e.force || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  if (!e.count || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const ring = overlay('ring');
   ring.style.left = x + 'px';
   ring.style.top = y + 'px';
@@ -91,16 +90,6 @@ export function burst(key: Effect, x = innerWidth / 2, y = innerHeight / 2, dela
       delay,
     );
   }
-  const panel = document.querySelector('.felt');
-  panel?.animate(
-    [
-      { translate: '0 0' },
-      { translate: e.force + 'px -2px' },
-      { translate: '-2px 2px' },
-      { translate: '0 0' },
-    ],
-    { duration: 120, delay },
-  );
 }
 export function transition(
   prev: Game,
@@ -141,10 +130,9 @@ export function transition(
     const tx = rect ? rect.left + rect.width / 2 : x,
       ty = rect ? rect.top + rect.height / 2 : y;
     const floor = target?.closest('.floor');
-    const match = prev.floor.find((c) => month(c) === month(id));
-    const spot = match === undefined ? undefined : previous.get(match);
-    const mx = spot ? spot.left + spot.width / 2 : floor ? tx : x + center.width * (drawn ? 1.2 : -1.2),
-      my = spot ? spot.top + spot.height / 2 : floor ? ty : y;
+    const spot = document.querySelector('.felt [data-place="' + id + '"]')?.getBoundingClientRect();
+    const mx = spot ? spot.left + spot.width / 2 : tx,
+      my = spot ? spot.top + spot.height / 2 : ty;
     const el = overlay('flight', card(id, skin));
     el.style.width = center.width + 'px';
     const frame = (a: number, b: number, deg: number, k: number) => ({

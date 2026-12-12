@@ -1,3 +1,4 @@
+import { thinkTime } from './opponent';
 import { perform, sequence } from './solo';
 import '@fontsource/gowun-batang/700.css';
 import '@fontsource/east-sea-dokdo/400.css';
@@ -154,14 +155,11 @@ function receive(v: View, animated = false) {
     if (v.mode === 'normal' || v.host)
       transition(old, v.game, skin, effect, angle(v, old.turn), previous, animated);
   }
-  if (practice) {
+  if (practice && v.game && v.game.phase !== 'end' && v.game.players[v.game.turn].bot) {
     clearTimeout(timer);
-    timer = window.setTimeout(
-      () => {
-        if (practice && automate(practice)) void presentPractice();
-      },
-      animated ? 520 : 1250,
-    );
+    timer = window.setTimeout(() => {
+      if (practice && automate(practice)) void presentPractice();
+    }, thinkTime(v.game));
   }
 }
 function reset(clear = true) {

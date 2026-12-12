@@ -1,3 +1,4 @@
+import { thinkTime } from '../src/opponent';
 import type { Server } from 'node:http';
 import { createHash, randomInt, timingSafeEqual } from 'node:crypto';
 import { WebSocketServer, WebSocket } from 'ws';
@@ -34,10 +35,13 @@ export function mount(server: Server, secret = process.env.GOSTOP_MASTER_PASSWOR
     for (const [id, c] of clients) send(c, { view: view(data, id, (k) => clients.has(k)) });
     const s = r.game;
     if (!r.timer && s && s.phase !== 'end' && s.players[s.turn].bot)
-      r.timer = setTimeout(() => {
-        r.timer = undefined;
-        if (automate(r)) broadcast(r);
-      }, 1200);
+      r.timer = setTimeout(
+        () => {
+          r.timer = undefined;
+          if (automate(r)) broadcast(r);
+        },
+        750 + thinkTime(s),
+      );
   }
   const limits = new Map<string, number>();
   const waiting = new WeakSet<WebSocket>();
