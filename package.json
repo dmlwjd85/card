@@ -9,7 +9,7 @@
     "build": "vite build",
     "build:gostop": "npm --prefix gostop run build",
     "build:geosang": "npm --prefix geosang run build",
-    "test": "node --test src/games.test.js shared/resume-kit.test.js",
+    "test": "node --test src/games.test.js src/app-logic.test.js src/app-tools.test.js src/sw.test.js scripts/stamp-version.test.js shared/resume-kit.test.js",
     "test:gostop": "npm --prefix gostop test",
     "test:geosang": "npm --prefix geosang test",
     "build:all": "npm run build && npm run build:gostop && npm run build:geosang && node scripts/merge-dist.mjs",
