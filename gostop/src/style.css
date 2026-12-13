@@ -1576,3 +1576,48 @@ dialog[open] {
     0 0 18px #f5ba38;
   filter: brightness(1.16);
 }
+
+.season {
+  aspect-ratio: 1;
+  background: url('./art/seasons.webp') no-repeat;
+  background-size: 400% 310%;
+  translate: -50% -50%;
+  mix-blend-mode: screen;
+  mask-image: radial-gradient(ellipse, transparent 25%, black 44%, black 67%, transparent 72%);
+  will-change: transform, opacity;
+}
+.effect-options {
+  flex-wrap: wrap;
+}
+.effect-options button {
+  flex: 1 0 42%;
+  white-space: nowrap;
+}
+.solo-piece.lit .card {
+  box-shadow:
+    0 2px 0 #842613,
+    0 0 2px 1px var(--glow),
+    0 0 13px var(--glow);
+}
+.solo-piece.lit .card::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: linear-gradient(112deg, transparent 28%, #fff5 45%, #fff9 50%, transparent 56%);
+  animation: card-sheen var(--glint) linear var(--delay) both;
+}
+@keyframes card-sheen {
+  from {
+    transform: translateX(-105%);
+  }
+  to {
+    transform: translateX(105%);
+  }
+}
+.flight-focus {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  background: #01110d;
+}

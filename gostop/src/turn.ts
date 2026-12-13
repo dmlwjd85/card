@@ -15,12 +15,12 @@ export function sequence(before: Game, after: Game) {
 
 export type Steps = NonNullable<ReturnType<typeof sequence>>;
 export const tempo = {
-  throw: 240,
-  botThrow: 395,
+  throw: 318,
+  botThrow: 428,
   stagger: 42,
   bounce: 86,
-  flip: 228,
-  reveal: 208,
+  flip: 250,
+  reveal: 298,
   gather: 209,
   sort: 265,
   align: 168,

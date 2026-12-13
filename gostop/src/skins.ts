@@ -1,5 +1,6 @@
 import { kind, label } from './cards';
 import back from './art/back.webp';
+import seasons from './art/seasons.webp';
 
 export const skins = {
   modern: { name: '모던 클래식' },
@@ -24,10 +25,10 @@ export function faceUrl(id: number, skin: Skin) {
 const loaded = new Map<string, HTMLImageElement>();
 export function warmDeck(skin: Skin) {
   const urls = Array.from({ length: 48 }, (_, id) => faceUrl(id, skin));
-  for (const url of [back, ...urls]) {
+  for (const url of [back, seasons, ...urls]) {
     if (loaded.has(url)) continue;
     const image = new Image();
-    image.fetchPriority = 'low';
+    image.fetchPriority = url === seasons ? 'auto' : 'low';
     image.onerror = () => loaded.delete(url);
     image.src = url;
     loaded.set(url, image);

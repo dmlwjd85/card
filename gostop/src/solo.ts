@@ -1,7 +1,7 @@
 import { speakCard } from './voice';
 import { month } from './cards';
 import type { Game } from './engine';
-import { burst, hit, cardHit, rustle, type Effect } from './fx';
+import { bloom, cardEffect, burst, hit, cardHit, rustle, type Effect } from './fx';
 import { card, type Skin } from './skins';
 
 import { tempo, type Steps } from './turn';
@@ -13,8 +13,10 @@ function center(el: Element): Point {
   const angle = Number(el.closest<HTMLElement>('.table .seat')?.dataset.angle ?? 0);
   return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: angle % 180 ? r.height : r.width, angle };
 }
+// Render the moving artwork at its peak size so the lacquer details stay sharp.
+const rasterScale = 2.4;
 const frame = (p: Point, w: number, angle = p.angle ?? 0, scale = 1) => ({
-  transform: `translate(${p.x}px,${p.y}px) translate(-50%,-50%) rotate(${angle}deg) scale(${(p.w / w) * scale})`,
+  transform: `translate(${p.x}px,${p.y}px) translate(-50%,-50%) rotate(${angle}deg) scale(${(p.w / (w * rasterScale)) * scale})`,
 });
 function move(el: HTMLElement, frames: Keyframe[], duration: number, delay = 0) {
   return el.animate(frames, { duration, delay, fill: 'both', easing: 'linear' }).finished;
@@ -48,6 +50,9 @@ export async function perform(
   const pile = board.querySelector<HTMLElement>('.pile')!;
   const deck = center(pile),
     w = deck.w;
+  const focus = document.createElement('div');
+  focus.className = 'flight-focus';
+  layer.append(focus);
   const actor = center(board.querySelector('.turn .name')!);
   const coordinates = new Map<number, Point>();
   for (const el of end.querySelectorAll<HTMLElement>('.won .card,.hand .card'))
@@ -57,9 +62,10 @@ export async function perform(
   function piece(c: number, point: Point, back = false) {
     const el = document.createElement('div');
     el.className = 'solo-piece';
-    el.style.width = w + 'px';
+    el.style.width = w * rasterScale + 'px';
     el.innerHTML =
-      card(c, skin) + (back ? '<div class="pile reverse" style="--depth:1px;--w:' + w + 'px"></div>' : '');
+      card(c, skin) +
+      (back ? '<div class="pile reverse" style="--depth:1px;--w:' + w * rasterScale + 'px"></div>' : '');
     layer.append(el);
     const original = locate(board, c);
     if (original) (original.closest<HTMLElement>('.held') ?? original).style.visibility = 'hidden';
@@ -86,10 +92,36 @@ export async function perform(
     }
     return Promise.all(moves);
   }
+  // Keep the card and its own monthly illustration together at the crest
+  // of the throw. The actual landing slot never moves.
+  function crest(id: number, x: number, y: number, scale: number): Point {
+    const width = Math.min(w * scale * cardEffect(id).power, innerWidth * 0.27, innerHeight * 0.27);
+    const inset = width * 1.26;
+    return {
+      x: Math.min(innerWidth - inset, Math.max(inset, x)),
+      y: Math.min(innerHeight - inset, Math.max(inset, y)),
+      w: width,
+    };
+  }
+  function shine(id: number, el: HTMLElement, peak: Point, delay: number, duration: number, halo = true) {
+    if (effect === 'calm') return;
+    el.classList.add('lit');
+    el.style.setProperty('--glow', cardEffect(id).tint);
+    el.style.setProperty('--glint', duration * 0.78 + 'ms');
+    el.style.setProperty('--delay', delay + 'ms');
+    if (!halo) return;
+    void move(
+      focus,
+      [{ opacity: 0 }, { opacity: 0.44, offset: 0.26 }, { opacity: 0.38, offset: 0.63 }, { opacity: 0 }],
+      duration,
+      delay,
+    );
+    bloom(id, peak.x, peak.y, peak.w, duration, delay, signal);
+  }
   function impact(id: number, at: Point, matched: boolean) {
     cardHit(id, (at.x - deck.x) / innerWidth, matched);
     if (matched) {
-      burst(effect, at.x, at.y);
+      burst(effect, at.x, at.y, 0, false, id);
       if (mine) navigator.vibrate?.([21, 32, 11]);
       if (effect !== 'calm') {
         const under = before.floor.find((f) => month(f) === month(id));
@@ -117,22 +149,32 @@ export async function perform(
           const held = locate(board, c);
           const origin = held ? center(held) : { ...actor, w: w * 0.74 };
           const el = piece(c, at, !held);
+          const duration = ai ? tempo.botThrow : tempo.throw;
+          const delay = i * tempo.stagger;
           if (!held) {
             void move(
               el.querySelector<HTMLElement>('.reverse')!,
               [{ transform: 'rotateY(0deg)' }, { transform: 'rotateY(180deg)' }],
-              240,
+              duration * 0.47,
+              delay,
             );
             void move(
               el.querySelector<HTMLElement>('.card')!,
               [{ transform: 'rotateY(-180deg)' }, { transform: 'rotateY(0deg)' }],
-              240,
+              duration * 0.47,
+              delay,
             );
           }
           const spin = origin.x > at.x ? 1 : -1;
           // 손에서 멀어질 때 그림자가 벌어지고 착지할 때 바닥에 붙는다.
-          const duration = ai ? tempo.botThrow : tempo.throw;
-          const delay = i * tempo.stagger;
+          const peak = crest(
+            c,
+            origin.x * 0.38 + at.x * 0.62,
+            origin.y * 0.38 + at.y * 0.62 - w * 0.43,
+            thrown.length > 1 ? 1.45 : 1.91,
+          );
+          if (thrown.length > 1) peak.x += (i - (thrown.length - 1) / 2) * peak.w * 0.56;
+          shine(c, el, peak, delay + duration * 0.19, duration * 0.85, i === Math.floor(thrown.length / 2));
           void move(
             el,
             [
@@ -147,17 +189,9 @@ export async function perform(
             el,
             [
               { ...frame(origin, w), easing: 'cubic-bezier(.12,.54,.42,.96)' },
-              {
-                ...frame(
-                  { x: origin.x * 0.62 + at.x * 0.38, y: origin.y * 0.62 + at.y * 0.38 - w * 0.46, w },
-                  w,
-                  spin * 11,
-                  1.32,
-                ),
-                offset: 0.46,
-                easing: 'ease-in',
-              },
-              { ...frame(at, w, spin * 3, 0.965) },
+              { ...frame(peak, w, spin * 9), offset: 0.43, easing: 'ease-out' },
+              { ...frame(peak, w, spin * 3, 1.035), offset: 0.61, easing: 'cubic-bezier(.45,.01,.83,.4)' },
+              { ...frame(at, w, spin * 2, 0.91) },
             ],
             duration,
             delay,
@@ -170,7 +204,7 @@ export async function perform(
           } else cardHit(c, pan);
           await move(
             el,
-            [frame(at, w, spin * 3, 0.965), frame(at, w, -spin * 1.6, 1.046), frame(at, w)],
+            [frame(at, w, spin * 2, 0.91), frame(at, w, -spin * 1.6, 1.075), frame(at, w)],
             tempo.bounce,
           );
         }),
@@ -187,35 +221,55 @@ export async function perform(
       count.textContent = String(before.deck.length - 1);
       pile.style.setProperty('--depth', Math.ceil((before.deck.length - 1) / 3) + 'px');
       if (before.deck.length === 1) pile.style.visibility = 'hidden';
-      const up = { ...deck, y: deck.y - w * 0.35 };
+      const up = crest(draw, deck.x, deck.y - w * 0.22, 2.18);
+      shine(draw, el, up, tempo.flip * 0.55, tempo.flip * 0.45 + tempo.reveal * 0.91);
       const face = el.querySelector<HTMLElement>('.card')!;
       const back = el.querySelector<HTMLElement>('.reverse')!;
       void move(back, [{ transform: 'rotateY(0deg)' }, { transform: 'rotateY(180deg)' }], tempo.flip);
       void move(face, [{ transform: 'rotateY(-180deg)' }, { transform: 'rotateY(0deg)' }], tempo.flip);
-      await move(el, [{ ...frame(deck, w), easing: 'ease-out' }, frame(up, w, -5, 1.38)], tempo.flip);
+      await move(el, [{ ...frame(deck, w), easing: 'ease-out' }, frame(up, w, -7)], tempo.flip);
       if (signal.aborted) return;
       layer.dataset.stage = 'reveal';
       await move(
         el,
-        [{ ...frame(up, w, -5, 1.38), offset: 0.32, easing: 'ease-in' }, frame(at, w, 2)],
+        [
+          frame(up, w, -7),
+          { ...frame(up, w, 1, 1.06), offset: 0.46, easing: 'cubic-bezier(.48,.02,.8,.35)' },
+          frame(at, w, 2, 0.93),
+        ],
         tempo.reveal,
       );
       if (signal.aborted) return;
       if (!thrown.length && !before.played.length) speakCard(draw);
       impact(draw, at, won.includes(draw));
-      await move(el, [frame(at, w, 2), frame(at, w, 0, 1.045), frame(at, w)], tempo.bounce);
+      await move(el, [frame(at, w, 2, 0.93), frame(at, w, 0, 1.07), frame(at, w)], tempo.bounce);
     }
     if (signal.aborted) return;
     if (won.length) {
       layer.dataset.stage = 'gather';
       rustle();
       bar.textContent = before.players[before.turn].name + ' · ' + won.length + '장 획득';
+      for (const { el } of pieces.values()) el.classList.remove('lit');
       const bundle = { x: deck.x * 0.5 + actor.x * 0.5, y: deck.y * 0.5 + actor.y * 0.5, w: w * 0.94 };
       const rad = ((actor.angle ?? 0) * Math.PI) / 180;
       const spacing = Math.min(0.36, 2.35 / won.length) * w;
       const collected = won.map((c, i) => {
         const from = pieces.get(c)?.point ?? center(locate(board, c)!);
         const el = pieces.get(c)?.el ?? piece(c, from);
+        if (effect !== 'calm') {
+          const tint = cardEffect(c).tint;
+          const face = el.querySelector<HTMLElement>('.card')!;
+          void move(
+            face,
+            [
+              { boxShadow: '0 0 0 transparent' },
+              { boxShadow: '0 0 20px 6px ' + tint, offset: 0.48 },
+              { boxShadow: '0 0 0 transparent' },
+            ],
+            tempo.gather + tempo.sort,
+            i * tempo.fan,
+          );
+        }
         const offset = i - (won.length - 1) / 2;
         return {
           el,

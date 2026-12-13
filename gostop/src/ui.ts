@@ -52,7 +52,7 @@ export function album(skin: Skin, page: number) {
   const choices = ['오광', ...months.map((m, i) => i + 1 + '월 ' + m)];
   return `<div class="album">
   <h2>${skins[skin].name}</h2>
-  <div class="faces">${ids.map((id) => `<figure><button class="sample" data-cmd="sample:${id}" aria-label="${label(id)} 대사 듣기">${card(id, skin)}</button><figcaption>${page ? kind(id) : month(id) + '월 ' + months[month(id) - 1]}</figcaption></figure>`).join('')}</div>
+  <div class="faces">${ids.map((id) => `<figure><button class="sample" data-cmd="sample:${id}" aria-label="${label(id)} 효과 보기와 대사 듣기">${card(id, skin)}</button><figcaption>${page ? kind(id) : month(id) + '월 ' + months[month(id) - 1]}</figcaption></figure>`).join('')}</div>
   <nav aria-label="화투패 보기">
   ${tool('album:' + ((page + 12) % 13), 'back', '이전')}
   <select aria-label="월 선택">${choices.map((name, i) => `<option value="${i}" ${page === i ? 'selected' : ''}>${name}</option>`).join('')}</select>

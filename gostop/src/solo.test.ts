@@ -1,3 +1,4 @@
+import { cardEffect } from './fx';
 import { turnDuration, tempo } from './turn';
 import { expect, it } from 'vitest';
 import { act, defaults } from './engine';
@@ -67,4 +68,17 @@ it('선택 전후에 두 번 내거나 뒤집는 시간 없이 서버와 화면�
   expect(turnDuration(b, c)).toBe(tempo.gather + tempo.sort + 6 * tempo.fan);
   expect(turnDuration(old, c)).toBe(0);
   expect(turnDuration(c, c)).toBe(0);
+});
+
+it('48장 모두 월별 원화와 종류별 타격 색을 갖는다', () => {
+  const tiles = new Set<string>();
+  for (let id = 0; id < 48; id++) {
+    const fx = cardEffect(id);
+    expect(fx.position).toBe(cardEffect(id - (id % 4)).position);
+    expect(fx.tint).toMatch(/^#[0-9a-f]{6}$/);
+    tiles.add(fx.position);
+  }
+  expect(tiles.size).toBe(12);
+  expect(cardEffect(0).power).toBeGreaterThan(cardEffect(2).power);
+  expect(cardEffect(41).power).toBeGreaterThan(cardEffect(42).power);
 });

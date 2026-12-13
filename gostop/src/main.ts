@@ -11,7 +11,7 @@ import QRCode from 'qrcode';
 import { clearTicket, makeTicket, readTicket, saveTicket } from '../../shared/resume-kit';
 import { score, month } from './cards';
 import { act } from './engine';
-import { burst, effects, hit, cardHit, transition, unlock, type Effect } from './fx';
+import { bloom, burst, effects, hit, cardHit, transition, unlock, type Effect } from './fx';
 import {
   automate,
   create,
@@ -35,7 +35,7 @@ const base = location.origin + location.pathname;
 const pref = (key: string) => localStorage.getItem('gs-' + key);
 const save = (key: string, v: string) => localStorage.setItem('gs-' + key, v);
 let skin: Skin = keys.find((k) => k === pref('skin')) ?? 'pearl';
-let effect: Effect = (Object.keys(effects) as Effect[]).find((k) => k === pref('effect')) ?? 'silk';
+let effect: Effect = (Object.keys(effects) as Effect[]).find((k) => k === pref('effect')) ?? 'auto';
 let sound = pref('sound') !== 'off';
 let state: View | undefined,
   practice: Room | undefined,
@@ -196,6 +196,18 @@ async function present(v: View) {
     if (steps.won.length) stage(gatherAt, steps.won.length + '장 획득');
     for (const c of steps.thrown) {
       const held = app.querySelector<HTMLElement>('.held:has([data-id="' + c + '"])');
+      if (held && effect !== 'calm') {
+        const rect = held.getBoundingClientRect();
+        bloom(
+          c,
+          rect.x + rect.width / 2,
+          Math.max(rect.width, rect.y + rect.height * 0.36),
+          rect.width,
+          360,
+          0,
+          current.control.signal,
+        );
+      }
       if (held && sentCard !== held) launch(held, true);
     }
   }
@@ -461,7 +473,7 @@ function settings() {
     .map((s, i) => (s && !state!.online[i] ? btn('replace:' + i, s.name + ' · AI 교체', 'wide') : ''))
     .join('');
   modal(
-    `<h2>환경 설정</h2><p>화투 스킨</p><div class="pair">${keys.map((k) => btn('skin:' + k, skins[k].name, skin === k ? 'on' : '')).join('')}</div><p>타격 효과</p><div class="pair">${(Object.keys(effects) as Effect[]).map((k) => btn('effect:' + k, effects[k].name, effect === k ? 'on' : '')).join('')}</div>${lineSettings()}${state?.mode === 'table' && !state.host ? '' : musicSettings()}<hr><div class="pair">${btn('sound', sound ? '소리 켜짐' : '소리 꺼짐')}${btn('full', '전체 화면')}${btn('help', '게임 방법')}</div>${state?.host ? disconnected : ''}`,
+    `<h2>환경 설정</h2><p>화투 스킨</p><div class="pair">${keys.map((k) => btn('skin:' + k, skins[k].name, skin === k ? 'on' : '')).join('')}</div><p>타격 효과</p><div class="pair effect-options">${(Object.keys(effects) as Effect[]).map((k) => btn('effect:' + k, effects[k].name, effect === k ? 'on' : '')).join('')}</div>${lineSettings()}${state?.mode === 'table' && !state.host ? '' : musicSettings()}<hr><div class="pair">${btn('sound', sound ? '소리 켜짐' : '소리 꺼짐')}${btn('full', '전체 화면')}${btn('help', '게임 방법')}</div>${state?.host ? disconnected : ''}`,
   );
 }
 function handle(cmd: string) {
@@ -478,6 +490,10 @@ function handle(cmd: string) {
     case 'sample':
     case 'listen': {
       const sample = key === 'listen' ? 0 : Number(value);
+      if (key === 'sample') {
+        const rect = dialog.querySelector('.sample [data-id="' + sample + '"]')?.getBoundingClientRect();
+        if (rect) bloom(sample, rect.x + rect.width / 2, rect.y + rect.height / 2, rect.width, 850);
+      }
       cardHit(sample);
       speakCard(sample, true);
       break;
@@ -581,7 +597,9 @@ function handle(cmd: string) {
       save('effect', effect);
       settings();
       hit(0, true);
-      burst(effect, innerWidth / 2, innerHeight / 2, 0, true);
+      if (effect === 'auto')
+        bloom(8, innerWidth / 2, innerHeight / 2, Math.min(innerWidth, innerHeight) * 0.21, 760);
+      else burst(effect, innerWidth / 2, innerHeight / 2, 0, true);
       break;
     case 'settings':
       settings();

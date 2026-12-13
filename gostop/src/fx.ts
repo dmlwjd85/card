@@ -1,8 +1,9 @@
 import { musicMaster } from './music';
-import { group, month } from './cards';
+import { group, kind, month } from './cards';
 import type { Game } from './engine';
 
 export const effects = {
+  auto: { name: '패별 자동', colors: ['#fff6db', '#ffcf61', '#ff9b48'], count: 24 },
   silk: { name: '금빛 잔향', colors: ['#ffdf8a', '#fff7d9', '#ff9438'], count: 18 },
   fire: { name: '불꽃놀이', colors: ['#ff472b', '#ffab4b', '#ffeb98'], count: 36 },
   calm: { name: '차분하게', colors: [], count: 0 },
@@ -73,17 +74,89 @@ function overlay(css: string, html = '') {
   const el = document.createElement('div');
   el.className = 'fx ' + css;
   el.innerHTML = html;
-  document.body.append(el);
+  el.setAttribute('aria-hidden', 'true');
+  (document.querySelector('dialog[open]') ?? document.body).append(el);
   return el;
 }
 function animate(el: HTMLElement, frames: Keyframe[], duration: number, delay = 0) {
   el.animate(frames, { duration, delay, fill: 'both', easing: 'cubic-bezier(.16,.72,.36,1)' }).onfinish =
     () => el.remove();
 }
-export function burst(key: Effect, x = innerWidth / 2, y = innerHeight / 2, delay = 0, big = false) {
+// The atlas has four columns and three optically spaced rows. Keep the
+// month artwork separate from the rank, which sets the light and motion.
+export function cardEffect(id: number) {
+  const m = month(id) - 1;
+  const rank = kind(id);
+  const tint =
+    {
+      광: '#ffdc6b',
+      열끗: '#9affea',
+      홍단: '#ff5442',
+      청단: '#55b5ff',
+      초단: '#99fa86',
+      띠: '#ffa0cd',
+      쌍피: '#e1b4ff',
+      피: '#ffe5bc',
+    }[rank] ?? '#fff';
+  return {
+    rank,
+    tint,
+    position: ((m % 4) * 100) / 3 + '% ' + [0, 47.1, 95][Math.floor(m / 4)] + '%',
+    twist: [44, -34, 24, -18][group(id)],
+    power: rank === '쌍피' ? 1.08 : [1.15, 1.05, 1, 0.94][group(id)],
+  };
+}
+export function bloom(
+  id: number,
+  x: number,
+  y: number,
+  width: number,
+  duration: number,
+  delay = 0,
+  signal?: AbortSignal,
+) {
+  if (signal?.aborted) return;
+  const { rank, position, twist, power } = cardEffect(id);
+  const el = overlay('season');
+  el.dataset.month = String(month(id));
+  el.dataset.rank = rank;
+  el.style.backgroundPosition = position;
+  el.style.left = x + 'px';
+  el.style.top = y + 'px';
+  el.style.width = Math.min(width * 2.93 * power, innerWidth * 0.91, innerHeight * 0.93) + 'px';
+  const anim = el.animate(
+    [
+      { transform: 'rotate(' + -twist + 'deg) scale(.55)', opacity: 0 },
+      { transform: 'rotate(' + -twist * 0.36 + 'deg) scale(.95)', opacity: 1, offset: 0.24 },
+      { transform: 'rotate(0deg) scale(1.04)', opacity: 1, offset: 0.64 },
+      { transform: 'rotate(' + twist * 0.45 + 'deg) scale(1.28)', opacity: 0 },
+    ],
+    { duration, delay, fill: 'both', easing: 'linear' },
+  );
+  const clear = () => {
+    signal?.removeEventListener('abort', clear);
+    el.remove();
+  };
+  anim.onfinish = clear;
+  signal?.addEventListener('abort', clear, { once: true });
+}
+export function burst(
+  key: Effect,
+  x = innerWidth / 2,
+  y = innerHeight / 2,
+  delay = 0,
+  big = false,
+  id?: number,
+) {
   const e = effects[key];
   if (!e.count) return;
+  const style = key === 'auto' && id != null ? cardEffect(id) : undefined;
+  const colors = style ? [style.tint, '#fff7d9', style.tint] : e.colors;
   const ring = overlay('ring');
+  if (style) {
+    ring.style.borderColor = style.tint;
+    ring.style.boxShadow = '0 0 26px ' + style.tint;
+  }
   ring.style.left = x + 'px';
   ring.style.top = y + 'px';
   animate(
@@ -97,7 +170,7 @@ export function burst(key: Effect, x = innerWidth / 2, y = innerHeight / 2, dela
   );
   for (let i = 0; i < (big ? e.count * 2 : e.count); i++) {
     const p = overlay('spark');
-    p.style.cssText = 'left:' + x + 'px;top:' + y + 'px;background:' + e.colors[i % e.colors.length];
+    p.style.cssText = 'left:' + x + 'px;top:' + y + 'px;background:' + colors[i % colors.length];
     const theta = Math.random() * Math.PI * 2,
       r = (0.3 + Math.random()) * (big ? 220 : 100);
     animate(
@@ -126,7 +199,9 @@ export function transition(prev: Game, s: Game, key: Effect, seat: number) {
   if (special) burst(key, x, y, 20, true);
   if (special) {
     const stamp = overlay('stamp');
-    stamp.textContent = s.notes[0];
+    stamp.textContent = s.notes.join(' · ');
+    stamp.style.maxWidth = '94vw';
+    stamp.style.fontSize = 'min(10vh,' + 84 / (2 + stamp.textContent.length) + 'vw,120px)';
     stamp.style.left = x + 'px';
     stamp.style.top = y + 'px';
     animate(
