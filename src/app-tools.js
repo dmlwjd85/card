@@ -50,27 +50,44 @@ export function initAppTools({ base, pagePaths = [] }) {
     installBtn.hidden = true;
     say('설치했습니다. 홈 화면의 "카드게임 라운지" 아이콘으로 열 수 있습니다.');
   });
-  installBtn.addEventListener('click', async () => {
-    if (promptEvent) {
-      const e = promptEvent;
-      promptEvent = null; // 설치 창은 한 번만 띄울 수 있다.
-      try {
-        e.prompt();
-        const choice = await e.userChoice;
-        if (choice?.outcome !== 'accepted') say('설치를 취소했습니다. 버튼을 다시 누르면 설치 방법을 볼 수 있습니다.');
-        return;
-      } catch {
-        // 설치 창을 띄우지 못하면 아래 안내로 넘어간다.
-      }
-    }
+  const showGuide = () => {
     const guide = installGuide(detectPlatform(navigator.userAgent, navigator.maxTouchPoints));
     $('install-help-title').textContent = guide.title;
     $('install-help-steps').replaceChildren(
       ...guide.steps.map((s) => Object.assign(document.createElement('li'), { textContent: s })),
     );
     const dialog = $('install-help');
+    if (dialog.open) return;
     if (dialog.showModal) dialog.showModal();
     else dialog.setAttribute('open', '');
+  };
+  // 설치 창을 띄워 놓고 답을 기다리는 동안 true. 창이 안 보이는 환경에서 버튼이 먹통처럼 보이지 않게,
+  // 기다리는 중에 다시 누르면 설치 방법 안내를 보여 준다.
+  let waitingChoice = false;
+  installBtn.addEventListener('click', () => {
+    if (!promptEvent || waitingChoice) {
+      waitingChoice = false;
+      showGuide();
+      return;
+    }
+    const e = promptEvent;
+    promptEvent = null; // 설치 창은 한 번만 띄울 수 있다.
+    waitingChoice = true;
+    say('설치 창을 띄웠습니다. 창이 보이지 않으면 버튼을 한 번 더 눌러 주세요.');
+    Promise.resolve()
+      .then(() => e.prompt())
+      .then(() => e.userChoice)
+      .then((choice) => {
+        waitingChoice = false;
+        say(choice?.outcome === 'accepted'
+          ? '설치하는 중입니다. 잠시 뒤 홈 화면에 아이콘이 생깁니다.'
+          : '설치를 취소했습니다. 버튼을 다시 누르면 설치 방법을 볼 수 있습니다.');
+      })
+      .catch(() => {
+        // 설치 창을 띄우지 못하면 설치 방법 안내로 넘어간다.
+        waitingChoice = false;
+        showGuide();
+      });
   });
 
   // ── 업데이트 ──
