@@ -1,3 +1,4 @@
+import { musicMaster } from './music';
 import { group, month } from './cards';
 import { speakCard } from './voice';
 import type { Game } from './engine';
@@ -14,11 +15,13 @@ let sound = true;
 export function unlock(enabled: boolean) {
   sound = enabled;
   if (!enabled) {
+    musicMaster(audio, false);
     if (audio?.state === 'running') void audio.suspend();
     return;
   }
   if (!window.AudioContext) return;
   audio ??= new AudioContext();
+  musicMaster(audio, true);
   if (audio.state === 'suspended') void audio.resume();
 }
 // 짧은 타격 노이즈와 울림을 분리해 입력 직후 재생한다.

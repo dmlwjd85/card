@@ -1415,3 +1415,47 @@ dialog[open] {
     gap: 6px;
   }
 }
+.music {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 4px 12px;
+  margin-top: 14px;
+}
+.music label {
+  font-size: 0.92rem;
+  margin: 0;
+}
+.music span {
+  color: var(--gold);
+  min-width: 3em;
+  font-variant-numeric: tabular-nums;
+}
+.music input {
+  accent-color: var(--gold);
+  width: 100%;
+  padding: 0;
+  height: 30px;
+  cursor: pointer;
+  margin: 0;
+  touch-action: pan-y;
+}
+.music-track {
+  grid-column: 1/-1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+.music-track small {
+  margin-right: auto;
+  font-size: inherit;
+}
+.music-track button,
+.music-track a {
+  padding: 6px;
+  color: var(--gold);
+}
+.music + hr {
+  margin: 16px 0;
+}

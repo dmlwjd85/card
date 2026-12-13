@@ -1,3 +1,4 @@
+import { toggleMusicPreview, gameMusic, musicSettings, musicVolume, endMusicPreview } from './music';
 import { warmVoice, lineSettings, setRegion, toggleLines, speakCard, stopLine } from './voice';
 import { thinkTime } from './opponent';
 import { perform, sequence } from './solo';
@@ -104,6 +105,7 @@ function receive(v: View, animated = false) {
       previous.set(Number(el.dataset.id), el.getBoundingClientRect());
   }
   state = v;
+  gameMusic(!!v.game && (v.mode === 'normal' || v.host));
   if (v.code) {
     const url = base + '?room=' + v.code;
     if (url !== invite) {
@@ -204,6 +206,7 @@ function receive(v: View, animated = false) {
   }
 }
 function reset(clear = true) {
+  gameMusic(false);
   stopLine();
   clearTimeout(timer);
   clearTimeout(retry);
@@ -303,13 +306,20 @@ function settings() {
     .map((s, i) => (s && !state!.online[i] ? btn('replace:' + i, s.name + ' · AI 교체', 'wide') : ''))
     .join('');
   modal(
-    `<h2>환경 설정</h2><p>화투 스킨</p><div class="pair">${keys.map((k) => btn('skin:' + k, skins[k].name, skin === k ? 'on' : '')).join('')}</div><p>타격 효과</p><div class="pair">${(Object.keys(effects) as Effect[]).map((k) => btn('effect:' + k, effects[k].name, effect === k ? 'on' : '')).join('')}</div>${lineSettings()}<hr><div class="pair">${btn('sound', sound ? '소리 켜짐' : '소리 꺼짐')}${btn('full', '전체 화면')}${btn('help', '게임 방법')}</div>${state?.host ? disconnected : ''}`,
+    `<h2>환경 설정</h2><p>화투 스킨</p><div class="pair">${keys.map((k) => btn('skin:' + k, skins[k].name, skin === k ? 'on' : '')).join('')}</div><p>타격 효과</p><div class="pair">${(Object.keys(effects) as Effect[]).map((k) => btn('effect:' + k, effects[k].name, effect === k ? 'on' : '')).join('')}</div>${lineSettings()}${state?.mode === 'table' && !state.host ? '' : musicSettings()}<hr><div class="pair">${btn('sound', sound ? '소리 켜짐' : '소리 꺼짐')}${btn('full', '전체 화면')}${btn('help', '게임 방법')}</div>${state?.host ? disconnected : ''}`,
   );
 }
 function handle(cmd: string) {
   unlock(sound);
   const [key, value] = cmd.split(':');
   switch (key) {
+    case 'music-preview':
+      if (!sound) return notify('전체 소리를 먼저 켜 주세요.');
+      if (dialog.querySelector<HTMLInputElement>('#music-volume')?.value === '0')
+        return notify('배경음악 음량을 올려 주세요.');
+      toggleMusicPreview();
+      settings();
+      break;
     case 'sample':
     case 'listen': {
       const sample = key === 'listen' ? 0 : Number(value);
@@ -431,6 +441,7 @@ function handle(cmd: string) {
       if (dialog.open) settings();
       break;
     case 'help':
+      endMusicPreview();
       modal(`<h2>고스톱 하는 법</h2>
  <p>일반 모드에서는 한 화면에서, 판깔기에서는 태블릿을 가운데 놓고 각자 폰을 가로로 들어요. 방 번호 또는 QR로 입장해요.</p>
  <h3>같은 달 맞추기</h3><p>손패를 누르거나 위로 밀면 더미에서 한 장을 자동으로 뒤집어요. 같은 달 바닥패가 2장이면 원하는 패를 골라요. 금색 테두리는 맞는 패예요.</p>
@@ -514,7 +525,19 @@ document.addEventListener('pointercancel', () => {
   if (drag) drag.el.style.translate = '';
   drag = undefined;
 });
-dialog.addEventListener('close', stopLine);
+dialog.addEventListener('close', () => {
+  stopLine();
+  endMusicPreview();
+});
+dialog.addEventListener('input', (event) => {
+  const el = event.target;
+  if (!(el instanceof HTMLInputElement) || el.id !== 'music-volume') return;
+  unlock(sound);
+  musicVolume(el.valueAsNumber);
+  dialog.querySelector('.music span')!.textContent = el.value + '%';
+  const preview = dialog.querySelector('.music button');
+  if (preview) preview.textContent = sound && el.valueAsNumber > 0 ? '정지' : '곡 듣기';
+});
 dialog.addEventListener('change', (event) => {
   const field = event.target;
   if (field instanceof HTMLSelectElement && field.matches('.speech select')) {

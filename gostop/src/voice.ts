@@ -1,3 +1,4 @@
+import { duckMusic } from './music';
 import { cast } from './cast';
 import { dialects, regions, lineFor, type Dialect } from './lines';
 
@@ -63,6 +64,7 @@ export function toggleLines() {
 }
 export function stopLine() {
   serial++;
+  duckMusic(false);
   player?.pause();
   player = undefined;
   if (utterance) window.speechSynthesis?.cancel();
@@ -90,23 +92,32 @@ export function speakCard(id: number, preview = false) {
   );
   animation.onfinish = () => caption.remove();
   if (globalThis.localStorage?.getItem('gs-sound') === 'off') return;
+  const finish = () => {
+    if (serial === token) duckMusic(false);
+  };
   const fallback = () => {
     if (serial !== token) return;
     const voice = voices();
-    if (!voice || !window.SpeechSynthesisUtterance) return;
+    if (!voice || !window.SpeechSynthesisUtterance) return finish();
     utterance = new SpeechSynthesisUtterance(text);
     utterance.lang = 'ko-KR';
     utterance.voice = voice;
     utterance.rate = 1.08;
     utterance.volume = 0.85;
+    utterance.onstart = () => {
+      if (serial === token) duckMusic(true);
+    };
+    utterance.onend = utterance.onerror = finish;
     window.speechSynthesis.speak(utterance);
   };
   const url = cache.get(id) ?? clip(id);
   if (!url) return fallback();
   player = new Audio(url);
   player.volume = 0.85;
+  player.onended = player.onerror = finish;
   player.onplaying = () => {
     if (serial !== token || !player || !Number.isFinite(player.duration)) return;
+    duckMusic(true);
     const ms = Math.max(preview ? 2600 : 1820, player.duration * 1000 + 200);
     animation.effect?.updateTiming({ duration: ms });
     animation.currentTime = 0;
