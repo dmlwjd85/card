@@ -114,6 +114,7 @@ test('브라우저가 설치 창을 주면 버튼을 눌렀을 때 그 창을 �
   await wait();
   assert.equal(prompted, 1);
   assert.equal(p.els['install-help'].attrs.has('open'), false);
+  assert.match(p.msg(), /설치하는 중입니다/);
   p.win.emit('appinstalled');
   assert.equal(p.els['btn-install'].hidden, true);
   assert.match(p.msg(), /설치했습니다/);
@@ -150,4 +151,28 @@ test('화면에 들어가는 버튼 글자는 "앱으로 설치"와 "업데이�
   const { toolsHtml } = await import('./app-tools.js');
   assert.match(toolsHtml, />앱으로 설치</);
   assert.match(toolsHtml, />업데이트</);
+});
+
+test('설치 창을 띄웠는데 답이 오지 않으면(창이 안 보이는 환경) 알려 주고, 다시 누르면 설치 방법을 보여 준다', async () => {
+  const p = await open();
+  let prompted = 0;
+  p.win.emit('beforeinstallprompt', { preventDefault() {}, prompt: () => { prompted++; }, userChoice: new Promise(() => {}) });
+  p.els['btn-install'].click();
+  await wait();
+  assert.equal(prompted, 1);
+  assert.match(p.msg(), /창이 보이지 않으면 버튼을 한 번 더/);
+  // 브라우저가 설치 창 기회를 다시 주더라도, 기다리는 중의 두 번째 누름은 안내를 보여 준다.
+  p.win.emit('beforeinstallprompt', { preventDefault() {}, prompt: () => { prompted++; }, userChoice: new Promise(() => {}) });
+  p.els['btn-install'].click();
+  await wait();
+  assert.equal(prompted, 1);
+  assert.equal(p.els['install-help'].attrs.has('open'), true);
+});
+
+test('설치 창을 띄우다 실패하면 바로 설치 방법을 보여 준다', async () => {
+  const p = await open();
+  p.win.emit('beforeinstallprompt', { preventDefault() {}, prompt: () => { throw new Error('막힘'); }, userChoice: new Promise(() => {}) });
+  p.els['btn-install'].click();
+  await wait();
+  assert.equal(p.els['install-help'].attrs.has('open'), true);
 });
