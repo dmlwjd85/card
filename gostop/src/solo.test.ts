@@ -1,3 +1,4 @@
+import { turnDuration, tempo } from './turn';
 import { expect, it } from 'vitest';
 import { act, defaults } from './engine';
 import { create, practiceView, start } from './room';
@@ -53,4 +54,17 @@ it('뻑은 패를 가져오지 않는다', () => {
     s = step('play0');
   expect(sequence(old, s)?.won).toEqual([]);
   expect(s.floor).toHaveLength(3);
+});
+
+it('선택 전후에 두 번 내거나 뒤집는 시간 없이 서버와 화면이 같은 순서를 따른다', () => {
+  const { snapshot, step } = fixture([1, 2, 4, 5], 6);
+  const old = snapshot(),
+    a = step('play0'),
+    b = step('pick2'),
+    c = step('pick4');
+  expect(turnDuration(old, a)).toBe(tempo.throw + tempo.bounce + tempo.align);
+  expect(turnDuration(a, b)).toBe(tempo.flip + tempo.reveal + tempo.bounce + tempo.align);
+  expect(turnDuration(b, c)).toBe(tempo.gather + tempo.sort + 6 * tempo.fan);
+  expect(turnDuration(old, c)).toBe(0);
+  expect(turnDuration(c, c)).toBe(0);
 });

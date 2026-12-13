@@ -1,3 +1,4 @@
+import { styles } from './opponent';
 import { act, bot, deal, type Game, type Rules, type Seat } from './engine';
 export const TTL = 20 * 60 * 1000;
 export const positions = ['아래', '왼쪽', '위', '오른쪽'];
@@ -12,7 +13,7 @@ export type Room = {
   game?: Game;
   active: number;
 };
-export type View = Omit<Room, 'host'> & { host: boolean; me: number; online: boolean[] };
+export type View = Omit<Room, 'host'> & { host: boolean; me: number; online: boolean[]; pause?: number };
 export type Summary = { code: string; mode: Mode; n: number; total: number; round: number; active: number };
 export const expired = (r: Room, now = Date.now()) => now >= r.active + TTL;
 export const cleanName = (s: unknown) =>
@@ -35,14 +36,27 @@ export function create(code: string, uid: string, name: string, mode: Mode, n: n
     mode,
     seats,
     active: Date.now(),
-    rules: { start: rules.start, unit: rules.unit, sale: rules.sale },
+    rules: {
+      start: rules.start,
+      unit: rules.unit,
+      sale: rules.sale,
+      firstBot: styles.find((k) => k === rules.firstBot),
+    },
   };
+}
+export function nextBot(r: Room) {
+  const free = styles.filter((style) => !r.seats.some((s) => s?.bot && s.style === style));
+  if (r.rules.firstBot && free.includes(r.rules.firstBot)) return r.rules.firstBot;
+  return free[Math.floor(Math.random() * free.length)] ?? styles[0];
 }
 export function start(r: Room) {
   if (!r.seats.some((s) => s && !s.bot) || (r.game && r.game.phase !== 'end')) return false;
-  const filled = r.seats.map(
-    (s, i) => s ?? { uid: 'cpu' + i, name: ['소나무', '매화', '단풍', '달빛'][i], bot: true },
-  );
+  const filled = r.seats.map((s, i) => {
+    if (s) return s;
+    const ai = { uid: 'cpu' + i, name: ['소나무', '매화', '단풍', '달빛'][i], bot: true, style: nextBot(r) };
+    r.seats[i] = ai;
+    return ai;
+  });
   r.seats = filled;
   r.game = deal(filled, r.rules, r.game);
   return true;

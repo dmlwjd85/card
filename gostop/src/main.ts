@@ -1,13 +1,15 @@
+import { timing } from './turn';
 import { toggleMusicPreview, gameMusic, musicSettings, musicVolume, endMusicPreview } from './music';
-import { warmVoice, lineSettings, setRegion, toggleLines, speakCard, stopLine } from './voice';
-import { thinkTime } from './opponent';
+import { reaction } from './reactions';
+import { warmVoice, speakReaction, lineSettings, setRegion, toggleLines, speakCard, stopLine } from './voice';
+import { thinkTime, styles, personalities } from './opponent';
 import { perform, sequence } from './solo';
 import '@fontsource/gowun-batang/700.css';
 import '@fontsource/east-sea-dokdo/400.css';
 import './style.css';
 import QRCode from 'qrcode';
 import { clearTicket, makeTicket, readTicket, saveTicket } from '../../shared/resume-kit';
-import { score } from './cards';
+import { score, month } from './cards';
 import { act } from './engine';
 import { burst, effects, hit, cardHit, transition, unlock, type Effect } from './fx';
 import {
@@ -78,32 +80,143 @@ function render() {
         ticket && /^\d{6}$/.test(ticket.room) && Date.now() - ticket.savedAt < TTL ? ticket.room : '',
       );
 }
-async function presentPractice() {
-  if (!practice) return;
-  const v = practiceView(practice, id),
-    before = state?.game;
-  const steps = before && v.game && sequence(before, v.game);
-  // 패의 이동 순서는 판정 과정이므로 OS의 애니메이션 설정과 관계없이 보여 준다.
-  if (!steps || !before) {
+let motion: { view: View; control: AbortController } | undefined;
+let sending = false;
+let outgoing: Animation | undefined;
+let syncTimer = 0;
+
+function launch(el: HTMLElement, phone: boolean) {
+  // 이어서 밀어 올린다. 응답 전에는 바닥패와 점수를 그대로 둔다.
+  const start = el.style.translate || '0 0';
+  const frames = phone
+    ? [
+        { translate: start, opacity: 1 },
+        { translate: '0 -120dvh', scale: 0.8, opacity: 0 },
+      ]
+    : [
+        { translate: start },
+        { translate: '0 calc(' + (parseFloat(start.split(' ')[1]) || 0) + 'px - 32%)', scale: 1.06 },
+      ];
+  return el.animate(frames, { duration: 225, fill: 'forwards', easing: 'cubic-bezier(.22,.56,.42,1)' });
+}
+function sendMove(value: string, rev: number) {
+  sending = true;
+  // 먼저 전송한다. 화면 효과, 이미지 디코딩이나 소리 준비가 끝날 때까지 기다리지 않는다.
+  send('act', { move: value, rev });
+  app.dataset.sending = 'true';
+  const el = app.querySelector<HTMLElement>('[data-cmd="move:' + value + '"]');
+  if (el) {
+    el.classList.add('sending');
+    if (el.matches('.held') && value.startsWith('play')) {
+      outgoing = launch(el, state?.mode === 'table');
+    }
+  }
+  syncTimer = window.setTimeout(() => {
+    if (!sending || socket?.readyState !== WebSocket.OPEN) return;
+    send('sync');
+    syncTimer = window.setTimeout(() => {
+      if (sending) socket?.close();
+    }, 3000);
+  }, 2500);
+}
+
+function clearMotion() {
+  motion?.control.abort();
+  motion = undefined;
+  app.inert = false;
+}
+function releaseMove(accepted = false) {
+  clearTimeout(syncTimer);
+  if (!accepted) outgoing?.cancel();
+  outgoing = undefined;
+  sending = false;
+  delete app.dataset.sending;
+  app.querySelectorAll('.sending').forEach((el) => el.classList.remove('sending'));
+}
+function presentPractice() {
+  if (practice) void present(practiceView(practice, id));
+}
+
+// 같은 판 버전의 접속 알림은 재생 중인 동작을 되감지 않는다.
+async function present(v: View) {
+  const after = v.game;
+  if (motion && after && motion.view.game?.rev === after.rev) {
+    motion.view = v;
+    return;
+  }
+  if (motion) {
+    // 느린 기기에서 정렬이 늦게 끝나도 방금 도착한 다음 투척은 보여 준다.
+    const latest = motion.view;
+    clearMotion();
+    if (state?.game?.rev !== latest.game?.rev) receive(latest, true);
+  }
+  const before = state?.game;
+  const phone = v.mode === 'table' && !v.host;
+  const steps =
+    before && after && !document.hidden && !dialog.open && (practice || v.pause)
+      ? sequence(before, after)
+      : undefined;
+  const sentCard = outgoing?.effect instanceof KeyframeEffect ? outgoing.effect.target : null;
+  const delay = v.pause ?? 0;
+  releaseMove(!!steps && before?.turn === v.me);
+
+  if (!steps && !delay) {
     receive(v);
     return;
   }
+  // 도중 입장 시에는 최신 상태를 즉시 표시하고 남은 시간 동안만 조작을 막는다.
+  if (!steps) receive(v);
+  const current = { view: v, control: new AbortController() };
+  motion = current;
   app.inert = true;
   clearTimeout(timer);
+  const wait = new Promise<void>((done) => window.setTimeout(done, delay));
+  if (phone && steps && before) {
+    const bar = app.querySelector('.bar');
+    const { flipAt, gatherAt } = timing(before, steps);
+    const stage = (at: number, label: string) => {
+      if (!bar) return;
+      const show = () => {
+        if (motion === current) bar.textContent = before.players[before.turn].name + ' · ' + label;
+      };
+      if (!at) return show();
+      const update = window.setTimeout(show, at);
+      current.control.signal.addEventListener('abort', () => clearTimeout(update), { once: true });
+    };
+    if (steps.thrown.length) stage(0, '패를 내는 중');
+    if (steps.draw >= 0) stage(flipAt, '더미 뒤집는 중');
+    if (steps.won.length) stage(gatherAt, steps.won.length + '장 획득');
+    for (const c of steps.thrown) {
+      const held = app.querySelector<HTMLElement>('.held:has([data-id="' + c + '"])');
+      if (held && sentCard !== held) launch(held, true);
+    }
+  }
+  let nextBoard: Element | undefined;
   try {
-    await perform(app, play(v, skin), before, steps, skin, effect);
-  } finally {
-    app.inert = false;
-    receive(v, true);
+    if (steps && before && !phone)
+      nextBoard = await perform(
+        app,
+        play(v, skin),
+        before,
+        steps,
+        skin,
+        effect,
+        v.me === before.turn,
+        current.control.signal,
+        wait,
+      );
+  } catch (err) {
+    console.warn('패 이동을 마치고 현재 판으로 복귀합니다.', err);
   }
+  await wait;
+  if (motion !== current) return;
+  motion = undefined;
+  app.inert = false;
+  if (steps || current.view !== v) receive(current.view, !!steps, current.view === v ? nextBoard : undefined);
+  if (phone && after && after.turn === v.me && after.phase !== 'end') navigator.vibrate?.([18, 42, 18]);
 }
-function receive(v: View, animated = false) {
+function receive(v: View, animated = false, nextBoard?: Element) {
   const old = state?.game;
-  const previous = new Map<number, DOMRect>();
-  if (!animated && old && old.rev !== v.game?.rev) {
-    for (const el of document.querySelectorAll<HTMLElement>('.felt [data-id]'))
-      previous.set(Number(el.dataset.id), el.getBoundingClientRect());
-  }
   state = v;
   gameMusic(!!v.game && (v.mode === 'normal' || v.host));
   if (v.code) {
@@ -136,8 +249,11 @@ function receive(v: View, animated = false) {
     app.dataset.online === String(v.online)
   )
     return;
+  dropLift();
   app.dataset.online = String(v.online);
-  render();
+  // 도착 좌표를 잰 DOM을 그대로 사용해 원화와 손패를 두 번 만들지 않는다.
+  if (nextBoard) app.replaceChildren(nextBoard);
+  else render();
   if (v.game && (!old || old.round !== v.game.round)) {
     if (v.mode === 'normal' || v.host) warmVoice();
     hit(-0.6);
@@ -195,17 +311,23 @@ function receive(v: View, animated = false) {
       });
     }
     if (v.game.rev !== old.rev && v.game.notes.length) notify(v.game.notes.join(' · '));
-    if (v.mode === 'normal' || v.host)
-      transition(old, v.game, skin, effect, angle(v, old.turn), previous, animated);
+    if (v.mode === 'normal' || v.host) {
+      transition(old, v.game, effect, angle(v, old.turn));
+      speakReaction(reaction(old, v.game));
+    }
   }
   if (practice && v.game && v.game.phase !== 'end' && v.game.players[v.game.turn].bot) {
     clearTimeout(timer);
     timer = window.setTimeout(() => {
       if (practice && automate(practice)) void presentPractice();
-    }, thinkTime(v.game));
+    }, thinkTime(practice.game!));
   }
 }
 function reset(clear = true) {
+  clearMotion();
+  releaseMove();
+  delete app.dataset.reconnecting;
+  dropLift();
   gameMusic(false);
   stopLine();
   clearTimeout(timer);
@@ -246,6 +368,8 @@ function send(type: string, extra: Record<string, unknown> = {}) {
   ws.onclose = () => {
     if (socket !== ws) return;
     if (state?.code) {
+      releaseMove();
+      app.dataset.reconnecting = 'true';
       notify('다시 연결하는 중…');
       retry = window.setTimeout(() => send('find', { code: state?.code }), 2200);
     } else notify('방 서버에 연결할 수 없어요. 혼자 연습은 가능해요.');
@@ -254,6 +378,7 @@ function send(type: string, extra: Record<string, unknown> = {}) {
     if (socket !== ws) return;
     const msg = JSON.parse(e.data);
     if (msg.error) {
+      releaseMove();
       notify(msg.error);
       return;
     }
@@ -279,7 +404,8 @@ function send(type: string, extra: Record<string, unknown> = {}) {
         (state.game?.phase !== 'end' && msg.view.game?.phase === 'end')
       )
         dialog.close();
-      receive(msg.view);
+      delete app.dataset.reconnecting;
+      void present(msg.view);
     }
     if (msg.list) {
       modal(
@@ -375,11 +501,13 @@ function handle(cmd: string) {
       } else send('start');
       break;
     case 'move':
-      if (!state?.game || (socket && socket.readyState !== WebSocket.OPEN)) return;
+      if (sending || app.inert || !state?.game || (socket && socket.readyState !== WebSocket.OPEN)) return;
       navigator.vibrate?.(16);
       if (practice) {
         if (!app.inert && act(practice.game!, 0, state.game.rev, value)) void presentPractice();
-      } else send('act', { move: value, rev: state.game.rev });
+      } else {
+        sendMove(value, state.game.rev);
+      }
       break;
     case 'replace':
       modal(
@@ -474,7 +602,12 @@ document.addEventListener('submit', (e) => {
     mode = form.dataset.form;
   const name = f.get('nick'),
     n = Number(f.get('people')),
-    rules = { start: Number(f.get('start')), unit: Number(f.get('unit')), sale: Number(f.get('sale')) };
+    rules = {
+      start: Number(f.get('start')),
+      unit: Number(f.get('unit')),
+      sale: Number(f.get('sale')),
+      firstBot: styles.find((k) => k === f.get('firstBot')),
+    };
   if (mode === 'join') send('find', { code: f.get('code') });
   else if (mode === 'master') {
     send('master', { pin: f.get('pin') });
@@ -489,42 +622,77 @@ document.addEventListener('submit', (e) => {
     receive(practiceView(practice, id));
   } else send('create', { mode, name, n, rules });
 });
+// 잠든 폰이 돌아오면 게임을 건드리지 않는 조회로 최신 판만 받는다.
+document.addEventListener('visibilitychange', () => {
+  if (!state?.code) return;
+  if (document.hidden) {
+    stopLine();
+    return;
+  }
+  if (socket?.readyState === WebSocket.OPEN) send('sync');
+  else if (!socket || socket.readyState === WebSocket.CLOSED) {
+    clearTimeout(retry);
+    send('find', { code: state.code });
+  }
+});
 let active = 0;
 document.addEventListener('click', (e) => {
   const cmd = (e.target as Element).closest<HTMLElement>('[data-cmd]')?.dataset.cmd;
   if (cmd) handle(cmd);
-  if (state?.code && Date.now() - active > 15000 && socket?.readyState === 1) {
+  if (!cmd?.startsWith('move:') && state?.code && Date.now() - active > 15000 && socket?.readyState === 1) {
     active = Date.now();
     send('active');
   }
 });
-let drag: { el: HTMLElement; y: number } | undefined;
+let drag: { el: HTMLElement; x: number; y: number; finger: number } | undefined;
+function dropLift() {
+  if (drag) {
+    drag.el.classList.remove('lifted');
+    drag.el.style.translate = '';
+    drag.el.style.rotate = '';
+    drag = undefined;
+    app.querySelectorAll('.target').forEach((el) => el.classList.remove('target'));
+  }
+}
 document.addEventListener('pointerdown', (e) => {
   const el = (e.target as Element).closest<HTMLElement>('.held[data-cmd]');
-  if (el && !drag) {
-    drag = { el, y: e.clientY };
+  if (el && !drag && !sending && e.isPrimary && e.button === 0) {
+    drag = { el, x: e.clientX, y: e.clientY, finger: e.pointerId };
     el.setPointerCapture(e.pointerId);
+    el.classList.add('lifted');
+    const id = Number(el.querySelector<HTMLElement>('.card')?.dataset.id);
+    for (const target of app.querySelectorAll<HTMLElement>('.floor .card')) {
+      if (month(Number(target.dataset.id)) === month(id)) target.classList.add('target');
+    }
   }
 });
 document.addEventListener('pointermove', (e) => {
-  if (drag) drag.el.style.translate = '0 ' + Math.min(0, e.clientY - drag.y) + 'px';
+  if (!drag || e.pointerId !== drag.finger) return;
+  const dx = Math.max(-30, Math.min(30, (e.clientX - drag.x) * 0.38));
+  drag.el.style.translate = dx + 'px ' + Math.min(0, e.clientY - drag.y) + 'px';
+  drag.el.style.rotate = dx * 0.18 + 'deg';
 });
 document.addEventListener('pointerup', (e) => {
-  if (!drag) return;
-  const { el, y } = drag;
-  drag = undefined;
-  if (y - e.clientY > 32) {
-    const skip = (e: Event) => e.stopPropagation();
-    el.addEventListener('click', skip, { once: true });
-    window.setTimeout(() => el.removeEventListener('click', skip), 300);
+  if (!drag || drag.finger !== e.pointerId) return;
+  const { el, x, y } = drag;
+  const tap = Math.hypot(e.clientX - x, e.clientY - y) <= 32;
+  if ((tap || y - e.clientY > 32) && el.isConnected) {
     handle(el.dataset.cmd!);
   }
-  el.style.translate = '';
+  // 터치 후 생성되는 click은 무시한다. 키보드 입력은 click으로 처리한다.
+  if (el.isConnected) {
+    const skip = (e: MouseEvent) => {
+      if (e.detail) e.stopPropagation();
+    };
+    el.addEventListener('click', skip, { once: true });
+    window.setTimeout(() => el.removeEventListener('click', skip), 300);
+  }
+  dropLift();
 });
-document.addEventListener('pointercancel', () => {
-  if (drag) drag.el.style.translate = '';
-  drag = undefined;
+document.addEventListener('pointercancel', (e) => {
+  if (e.pointerId === drag?.finger) dropLift();
 });
+window.addEventListener('blur', dropLift);
 dialog.addEventListener('close', () => {
   stopLine();
   endMusicPreview();
@@ -540,6 +708,12 @@ dialog.addEventListener('input', (event) => {
 });
 dialog.addEventListener('change', (event) => {
   const field = event.target;
+  if (field instanceof HTMLSelectElement && field.name === 'firstBot') {
+    const key = styles.find((k) => k === field.value);
+    dialog.querySelector('.strategy')!.textContent = key
+      ? personalities[key].detail
+      : '빈자리는 서로 다른 성향의 AI가 맡아요.';
+  }
   if (field instanceof HTMLSelectElement && field.matches('.speech select')) {
     setRegion(field.value);
     settings();

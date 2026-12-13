@@ -1,9 +1,9 @@
-import { choose } from './opponent';
+import { choose, type Style } from './opponent';
 import { placeCards, visibleFloor, type Places } from './floor';
 import { group, kind, month, same, score } from './cards';
 
-export type Seat = { uid: string; name: string; bot: boolean };
-export type Rules = { start: number; unit: number; sale: number };
+export type Seat = { uid: string; name: string; bot: boolean; style?: Style };
+export type Rules = { start: number; unit: number; sale: number; firstBot?: Style };
 export const defaults: Rules = { start: 100000, unit: 100, sale: 500 };
 export type Player = Seat & {
   hand: number[];
@@ -56,12 +56,13 @@ export function deal(seats: Seat[], rules = defaults, prev?: Game): Game {
   const deck = shuffle(Array.from({ length: 48 }, (_, i) => i));
   const lead = prev ? (prev.winner < 0 ? prev.lead : prev.winner) : 0;
   const floor = deck.splice(0, n === 2 ? 8 : 6);
-  const players = seats.map(({ uid, name, bot }, i) => {
+  const players = seats.map(({ uid, name, bot, style }, i) => {
     const cash = prev?.players[i].cash ?? rules.start;
     return {
       uid,
       name,
       bot,
+      style,
       cash,
       before: cash,
       hand: deck.splice(0, n === 2 ? 10 : 7).sort((a, b) => a - b),

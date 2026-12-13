@@ -1250,6 +1250,7 @@ dialog:has(.album) {
     translate 0.18s,
     filter 0.18s;
 }
+.opponent select,
 .speech select {
   flex: 1.6;
   min-width: 0;
@@ -1458,4 +1459,120 @@ dialog[open] {
 }
 .music + hr {
   margin: 16px 0;
+}
+
+.opponent select {
+  flex: 0 0 56%;
+  padding: 10px 14px;
+}
+.strategy {
+  display: block;
+  text-align: right;
+  margin: -3px 0 14px;
+}
+.thinking .turn .name {
+  animation:
+    cue 0.7s ease-out,
+    ponder 1.65s ease-in-out infinite alternate;
+}
+@keyframes ponder {
+  from {
+    box-shadow: 0 0 5px #ffc64170;
+  }
+  to {
+    box-shadow:
+      0 0 21px #ffca49bf,
+      inset 0 0 10px #fff3bc;
+  }
+}
+.gameTop b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.phone.my-turn .gameTop {
+  background: linear-gradient(90deg, transparent, #61421366, transparent);
+}
+.phone.my-turn .gameTop b {
+  color: #ffe093;
+}
+.phone.my-turn .rack {
+  box-shadow:
+    inset 0 2px 0 #f6d797,
+    inset 0 9px 25px #ed98381f;
+}
+.phone .bar {
+  text-align: center;
+  font-size: clamp(14px, 4dvh, 21px);
+}
+.phone .bar button {
+  min-height: 42px;
+}
+[data-sending] .held.sending {
+  transform: translateY(-13%) scale(1.07);
+  filter: brightness(1.2);
+  z-index: 3;
+}
+[data-reconnecting] .bar,
+[data-reconnecting] .hand {
+  opacity: 0.45;
+  pointer-events: none;
+}
+[data-reconnecting] .gameTop b {
+  font-size: 0;
+}
+[data-reconnecting] .gameTop b::after {
+  content: '연결 복구 중…';
+  color: #ffb383;
+  font-size: 14px;
+}
+.offline {
+  color: #ea8967;
+}
+.turn .offline {
+  color: #a3300a;
+}
+.table .center .pile {
+  box-shadow:
+    0 var(--depth) #671704,
+    0 calc(var(--depth) + 6px) 16px #0009;
+}
+.table .name {
+  font-size: clamp(13px, 2.15cqh, 30px);
+}
+.table .name b {
+  font-variant-numeric: tabular-nums;
+}
+.table .stack.choice {
+  z-index: 5 !important;
+}
+.table .stack.choice .card {
+  box-shadow:
+    0 0 0 3px #ffeabc,
+    0 0 18px #efb242;
+}
+.table .group:has(.card) {
+  border-bottom: 1px solid #e9bd6640;
+}
+@media (max-width: 560px) {
+  .phone .gameTop span {
+    font-size: 11px;
+  }
+  .phone .gameTop b {
+    font-size: 12px;
+  }
+  .phone .gameTop .quiet {
+    padding-inline: 4px;
+  }
+}
+.hand .held.lifted:not(:disabled) {
+  transition: none;
+  z-index: 6;
+  transform: translateY(-10%) scale(1.045);
+  filter: drop-shadow(0 8px 6px #0015109c);
+}
+.floor .card.target {
+  box-shadow:
+    0 0 0 3px #ffe19b,
+    0 0 18px #f5ba38;
+  filter: brightness(1.16);
 }

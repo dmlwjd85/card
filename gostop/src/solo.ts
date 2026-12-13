@@ -4,23 +4,16 @@ import type { Game } from './engine';
 import { burst, hit, cardHit, rustle, type Effect } from './fx';
 import { card, type Skin } from './skins';
 
-export function sequence(before: Game, after: Game) {
-  if (before.round !== after.round || before.rev === after.rev) return;
-  const play = before.phase === 'play' && before.deck.length !== after.deck.length;
-  const picking = before.phase === 'pick';
-  if (!play && !picking && !(before.phase === 'play' && after.phase === 'pick')) return;
-  const thrown = picking ? [] : after.played;
-  const draw = before.deck.length > after.deck.length ? after.drawn : -1;
-  const won = after.players[before.turn].won.filter((c) => !before.players[before.turn].won.includes(c));
-  return { thrown, draw, won };
-}
+import { tempo, type Steps } from './turn';
+export { sequence } from './turn';
 
-type Point = { x: number; y: number; w: number };
+type Point = { x: number; y: number; w: number; angle?: number };
 function center(el: Element): Point {
   const r = el.getBoundingClientRect();
-  return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width };
+  const angle = Number(el.closest<HTMLElement>('.table .seat')?.dataset.angle ?? 0);
+  return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: angle % 180 ? r.height : r.width, angle };
 }
-const frame = (p: Point, w: number, angle = 0, scale = 1) => ({
+const frame = (p: Point, w: number, angle = p.angle ?? 0, scale = 1) => ({
   transform: `translate(${p.x}px,${p.y}px) translate(-50%,-50%) rotate(${angle}deg) scale(${(p.w / w) * scale})`,
 });
 function move(el: HTMLElement, frames: Keyframe[], duration: number, delay = 0) {
@@ -33,9 +26,12 @@ export async function perform(
   root: HTMLElement,
   finalHTML: string,
   before: Game,
-  steps: NonNullable<ReturnType<typeof sequence>>,
+  steps: Steps,
   skin: Skin,
   effect: Effect,
+  mine: boolean,
+  signal: AbortSignal,
+  wait: Promise<void>,
 ) {
   const { thrown, draw, won } = steps;
   const end = document.createElement('div');
@@ -44,12 +40,18 @@ export async function perform(
   const layer = document.createElement('div');
   layer.className = 'solo-layer';
   layer.setAttribute('aria-hidden', 'true');
+  end.inert = true;
   root.append(end, layer);
+  const cancel = () => layer.getAnimations({ subtree: true }).forEach((a) => a.finish());
+  signal.addEventListener('abort', cancel, { once: true });
   const board = root.querySelector<HTMLElement>('.game')!;
   const pile = board.querySelector<HTMLElement>('.pile')!;
   const deck = center(pile),
     w = deck.w;
   const actor = center(board.querySelector('.turn .name')!);
+  const coordinates = new Map<number, Point>();
+  for (const el of end.querySelectorAll<HTMLElement>('.won .card,.hand .card'))
+    coordinates.set(Number(el.dataset.id), center(el));
   const pan = Math.max(-0.8, Math.min(0.8, ((actor.x - deck.x) / innerWidth) * 2));
   const pieces = new Map<number, { el: HTMLElement; point: Point }>();
   function piece(c: number, point: Point, back = false) {
@@ -76,22 +78,33 @@ export async function perform(
       const original = locate(board, id);
       if (!placed && !original) continue;
       if (target.closest('.hand') && !original?.closest('.hand')) continue;
-      const to = center(target),
+      const to = coordinates.get(id)!,
         from = placed?.point ?? center(original!);
       if (Math.hypot(to.x - from.x, to.y - from.y) < 1 && Math.abs(to.w - from.w) < 1) continue;
       const el = placed?.el ?? piece(id, from);
-      moves.push(move(el, [{ ...frame(from, w), easing: 'ease-in-out' }, frame(to, w)], 210));
+      moves.push(move(el, [{ ...frame(from, w), easing: 'ease-in-out' }, frame(to, w)], tempo.align));
     }
     return Promise.all(moves);
   }
   function impact(id: number, at: Point, matched: boolean) {
     cardHit(id, (at.x - deck.x) / innerWidth, matched);
-    burst(effect, at.x, at.y);
-    if (before.turn === 0 && matched) navigator.vibrate?.(20);
+    if (matched) {
+      burst(effect, at.x, at.y);
+      if (mine) navigator.vibrate?.([21, 32, 11]);
+      if (effect !== 'calm') {
+        const under = before.floor.find((f) => month(f) === month(id));
+        const tile = under == null ? undefined : locate(board, under);
+        tile?.animate(
+          [{ scale: 1 }, { scale: 0.96, filter: 'brightness(1.45)', offset: 0.24 }, { scale: 1 }],
+          { duration: 164 },
+        );
+      }
+    } else if (mine) navigator.vibrate?.(9);
   }
   try {
-    const bar = board.querySelector<HTMLElement>('.bar')!;
+    const bar = board.querySelector<HTMLElement>('.bar') ?? board.querySelector<HTMLElement>('.gameTop b')!;
     const ai = before.players[before.turn].bot;
+    board.classList.remove('thinking');
     if (ai) board.querySelector('.gameTop b')!.textContent = before.players[before.turn].name + ' · 차례';
     if (thrown.length) {
       layer.dataset.stage = 'throw';
@@ -103,8 +116,8 @@ export async function perform(
           const at = landing(c);
           const held = locate(board, c);
           const origin = held ? center(held) : { ...actor, w: w * 0.74 };
-          const el = piece(c, at, ai);
-          if (ai) {
+          const el = piece(c, at, !held);
+          if (!held) {
             void move(
               el.querySelector<HTMLElement>('.reverse')!,
               [{ transform: 'rotateY(0deg)' }, { transform: 'rotateY(180deg)' }],
@@ -116,34 +129,54 @@ export async function perform(
               240,
             );
           }
+          const spin = origin.x > at.x ? 1 : -1;
+          // 손에서 멀어질 때 그림자가 벌어지고 착지할 때 바닥에 붙는다.
+          const duration = ai ? tempo.botThrow : tempo.throw;
+          const delay = i * tempo.stagger;
+          void move(
+            el,
+            [
+              { filter: 'drop-shadow(0 3px 3px #0006)' },
+              { filter: 'drop-shadow(0 19px 11px #0007)', offset: 0.46 },
+              { filter: 'drop-shadow(0 1px 1px #0005)' },
+            ],
+            duration,
+            delay,
+          );
           await move(
             el,
             [
-              { ...frame(origin, w), easing: 'ease-out' },
+              { ...frame(origin, w), easing: 'cubic-bezier(.12,.54,.42,.96)' },
               {
                 ...frame(
                   { x: origin.x * 0.62 + at.x * 0.38, y: origin.y * 0.62 + at.y * 0.38 - w * 0.46, w },
                   w,
-                  -10,
+                  spin * 11,
                   1.32,
                 ),
                 offset: 0.46,
                 easing: 'ease-in',
               },
-              { ...frame(at, w, 3, 0.97) },
+              { ...frame(at, w, spin * 3, 0.965) },
             ],
-            ai ? 410 : 260,
-            i * 38,
+            duration,
+            delay,
           );
+          if (signal.aborted) return;
           const matched = before.floor.some((f) => month(f) === month(c));
           if (!i) {
             layer.dataset.stage = 'impact';
             impact(c, at, matched);
           } else cardHit(c, pan);
-          await move(el, [frame(at, w, 3, 0.97), frame(at, w, -2, 1.055), frame(at, w)], 105);
+          await move(
+            el,
+            [frame(at, w, spin * 3, 0.965), frame(at, w, -spin * 1.6, 1.046), frame(at, w)],
+            tempo.bounce,
+          );
         }),
       );
     }
+    if (signal.aborted) return;
     if (draw >= 0) {
       layer.dataset.stage = 'flip';
       rustle();
@@ -152,24 +185,34 @@ export async function perform(
       const el = piece(draw, at, true);
       const count = pile.querySelector('i')!;
       count.textContent = String(before.deck.length - 1);
+      pile.style.setProperty('--depth', Math.ceil((before.deck.length - 1) / 3) + 'px');
       if (before.deck.length === 1) pile.style.visibility = 'hidden';
       const up = { ...deck, y: deck.y - w * 0.35 };
       const face = el.querySelector<HTMLElement>('.card')!;
       const back = el.querySelector<HTMLElement>('.reverse')!;
-      void move(back, [{ transform: 'rotateY(0deg)' }, { transform: 'rotateY(180deg)' }], 245);
-      void move(face, [{ transform: 'rotateY(-180deg)' }, { transform: 'rotateY(0deg)' }], 245);
-      await move(el, [{ ...frame(deck, w), easing: 'ease-out' }, frame(up, w, -5, 1.38)], 245);
+      void move(back, [{ transform: 'rotateY(0deg)' }, { transform: 'rotateY(180deg)' }], tempo.flip);
+      void move(face, [{ transform: 'rotateY(-180deg)' }, { transform: 'rotateY(0deg)' }], tempo.flip);
+      await move(el, [{ ...frame(deck, w), easing: 'ease-out' }, frame(up, w, -5, 1.38)], tempo.flip);
+      if (signal.aborted) return;
       layer.dataset.stage = 'reveal';
-      await move(el, [{ ...frame(up, w, -5, 1.38), offset: 0.32, easing: 'ease-in' }, frame(at, w, 2)], 245);
+      await move(
+        el,
+        [{ ...frame(up, w, -5, 1.38), offset: 0.32, easing: 'ease-in' }, frame(at, w, 2)],
+        tempo.reveal,
+      );
+      if (signal.aborted) return;
       if (!thrown.length && !before.played.length) speakCard(draw);
       impact(draw, at, won.includes(draw));
-      await move(el, [frame(at, w, 2), frame(at, w, 0, 1.045), frame(at, w)], 100);
+      await move(el, [frame(at, w, 2), frame(at, w, 0, 1.045), frame(at, w)], tempo.bounce);
     }
+    if (signal.aborted) return;
     if (won.length) {
       layer.dataset.stage = 'gather';
       rustle();
       bar.textContent = before.players[before.turn].name + ' · ' + won.length + '장 획득';
       const bundle = { x: deck.x * 0.5 + actor.x * 0.5, y: deck.y * 0.5 + actor.y * 0.5, w: w * 0.94 };
+      const rad = ((actor.angle ?? 0) * Math.PI) / 180;
+      const spacing = Math.min(0.36, 2.35 / won.length) * w;
       const collected = won.map((c, i) => {
         const from = pieces.get(c)?.point ?? center(locate(board, c)!);
         const el = pieces.get(c)?.el ?? piece(c, from);
@@ -177,9 +220,13 @@ export async function perform(
         return {
           el,
           from,
-          mid: { ...bundle, x: bundle.x + w * 0.35 * offset },
-          angle: offset * 7,
-          to: center(locate(end, c)!),
+          mid: {
+            ...bundle,
+            x: bundle.x + Math.cos(rad) * spacing * offset,
+            y: bundle.y + Math.sin(rad) * spacing * offset,
+          },
+          angle: (actor.angle ?? 0) * 0.62 + offset * 6,
+          to: coordinates.get(c)!,
         };
       });
       await Promise.all(
@@ -187,12 +234,14 @@ export async function perform(
           move(
             el,
             [{ ...frame(from, w), easing: 'ease-in-out' }, frame(mid, w, angle)],
-            255,
-            Math.min(i, 4) * 18,
+            tempo.gather,
+            Math.min(i, 4) * tempo.fan,
           ),
         ),
       );
+      if (signal.aborted) return;
       hit(pan, false);
+      rustle(0.1);
       layer.dataset.stage = 'sort';
       const aligning = align();
       await Promise.all(
@@ -200,14 +249,17 @@ export async function perform(
           move(
             el,
             [{ ...frame(mid, w, angle), offset: 0.18, easing: 'cubic-bezier(.28,.06,.18,1)' }, frame(to, w)],
-            305,
-            Math.min(i, 4) * 20,
+            tempo.sort,
+            Math.min(i, 4) * tempo.fan,
           ),
         ),
       );
       await aligning;
     } else await align();
+    await wait;
+    return end.firstElementChild ?? undefined;
   } finally {
+    signal.removeEventListener('abort', cancel);
     layer.remove();
     end.remove();
   }

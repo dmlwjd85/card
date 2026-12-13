@@ -1,8 +1,14 @@
 import { duckMusic } from './music';
+import type { reaction } from './reactions';
 import { cast } from './cast';
 import { dialects, regions, lineFor, type Dialect } from './lines';
 
 const clips = import.meta.glob<string>('./voice/*/*.mp3', { eager: true, query: '?url', import: 'default' });
+const reactions = import.meta.glob<string>('./reactions/*/*.mp3', {
+  eager: true,
+  query: '?url',
+  import: 'default',
+});
 let region: Dialect = regions.find((d) => d === globalThis.localStorage?.getItem('gs-region')) ?? 'chungnam';
 let enabled = globalThis.localStorage?.getItem('gs-lines') !== 'off';
 let player: HTMLAudioElement | undefined;
@@ -72,10 +78,15 @@ export function stopLine() {
   document.querySelector('.saying')?.remove();
 }
 export function speakCard(id: number, preview = false) {
-  if (!preview && (!enabled || document.querySelector('dialog[open]'))) return;
+  speak(lineFor(region, id), cache.get(id) ?? clip(id), preview);
+}
+export function speakReaction(line: ReturnType<typeof reaction>) {
+  if (line) speak(line.text, reactions[`./reactions/${line.style}/${line.id}.mp3`], false);
+}
+function speak(text: string, url: string | undefined, preview: boolean) {
+  if (!preview && (!enabled || document.hidden || document.querySelector('dialog[open]'))) return;
   stopLine();
   const token = serial;
-  const text = lineFor(region, id);
   const caption = document.createElement('div');
   caption.className = 'saying';
   caption.setAttribute('role', 'status');
@@ -110,7 +121,7 @@ export function speakCard(id: number, preview = false) {
     utterance.onend = utterance.onerror = finish;
     window.speechSynthesis.speak(utterance);
   };
-  const url = cache.get(id) ?? clip(id);
+
   if (!url) return fallback();
   player = new Audio(url);
   player.volume = 0.85;

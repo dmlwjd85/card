@@ -1,14 +1,20 @@
+import { turnDuration } from '../src/turn';
 import { thinkTime } from '../src/opponent';
 import type { Server } from 'node:http';
 import { createHash, randomInt, timingSafeEqual } from 'node:crypto';
 import { WebSocketServer, WebSocket } from 'ws';
 import { PIN_SHA256 } from '../../shared/rooms-pin';
 import { act } from '../src/engine';
-import { automate, create, cleanName, expired, start, view, type Room, TTL } from '../src/room';
+import { automate, nextBot, create, cleanName, expired, start, view, type Room, TTL } from '../src/room';
 
 export function mount(server: Server, secret = process.env.GOSTOP_MASTER_PASSWORD) {
   const ws = new WebSocketServer({ server, path: '/bgw/gostop/ws', maxPayload: 2048 });
-  type Live = Room & { clients: Map<string, WebSocket>; timer?: NodeJS.Timeout; idle?: NodeJS.Timeout };
+  type Live = Room & {
+    clients: Map<string, WebSocket>;
+    readyAt: number;
+    timer?: NodeJS.Timeout;
+    idle?: NodeJS.Timeout;
+  };
   const rooms = new Map<string, Live>();
   const digest = (s: string) => createHash('sha256').update(s.normalize('NFC').trim()).digest();
   const password = secret?.trim() ? digest(secret) : Buffer.from(PIN_SHA256, 'hex');
@@ -30,17 +36,28 @@ export function mount(server: Server, secret = process.env.GOSTOP_MASTER_PASSWOR
     clearTimeout(r.idle);
     r.idle = setTimeout(() => close(r), TTL);
   }
+  function update(r: Live, id: string, c: WebSocket) {
+    const { clients, timer, idle, readyAt, ...data } = r;
+    send(c, { view: { ...view(data, id, (k) => clients.has(k)), pause: Math.max(0, readyAt - Date.now()) } });
+  }
   function broadcast(r: Live) {
-    const { clients, timer, idle, ...data } = r;
-    for (const [id, c] of clients) send(c, { view: view(data, id, (k) => clients.has(k)) });
+    const { clients, readyAt } = r;
+    // 남은 시간만 전달한다. 휴대폰 시계와 서버 시각을 맞출 필요가 없다.
+    const pause = Math.max(0, readyAt - Date.now());
+    for (const [id, c] of clients) update(r, id, c);
     const s = r.game;
     if (!r.timer && s && s.phase !== 'end' && s.players[s.turn].bot)
       r.timer = setTimeout(
         () => {
           r.timer = undefined;
-          if (automate(r)) broadcast(r);
+          if (!r.game || !r.game.players[r.game.turn].bot) return;
+          const before = structuredClone(r.game);
+          if (automate(r)) {
+            r.readyAt = Date.now() + turnDuration(before, r.game);
+            broadcast(r);
+          }
         },
-        750 + thinkTime(s),
+        pause + thinkTime(s),
       );
   }
   const limits = new Map<string, number>();
@@ -126,6 +143,7 @@ export function mount(server: Server, secret = process.env.GOSTOP_MASTER_PASSWOR
             const r = {
               ...create(code, id, msg.name, msg.mode, msg.n, msg.rules),
               clients: new Map<string, WebSocket>(),
+              readyAt: 0,
             };
             rooms.set(code, r);
             touch(r);
@@ -158,6 +176,7 @@ export function mount(server: Server, secret = process.env.GOSTOP_MASTER_PASSWOR
           return;
         }
         if (room.clients.get(id) !== c || expired(room)) return;
+        if (msg.type === 'sync') return update(room, id, c);
         const me = room.seats.findIndex((s) => s?.uid === id);
         const host = room.host === id;
         if (msg.type === 'replace' && host) {
@@ -166,10 +185,11 @@ export function mount(server: Server, secret = process.env.GOSTOP_MASTER_PASSWOR
           const seat = room.seats[index];
           if (!seat || seat.bot || room.clients.has(seat.uid)) return error('연결된 자리는 교체할 수 없어요');
           if (room.game) {
-            const ai = { uid: 'cpu' + index, bot: true, name: seat.name };
+            const ai = { uid: 'cpu' + index, bot: true, name: seat.name, style: nextBot(room) };
             Object.assign(room.game.players[index], ai);
             room.seats[index] = ai;
             room.game.rev++;
+            room.game.notes = [];
           } else room.seats[index] = null;
         } else if (msg.type === 'leave') {
           if (host) {
@@ -179,17 +199,25 @@ export function mount(server: Server, secret = process.env.GOSTOP_MASTER_PASSWOR
           if (me < 0) return;
           if (room.game) {
             room.game.rev++;
-            room.game.players[me].bot = true;
-            room.game.players[me].uid = 'cpu' + me;
-            room.seats[me] = { name: room.game.players[me].name, bot: true, uid: 'cpu' + me };
+            room.game.notes = [];
+            const ai = { name: room.game.players[me].name, bot: true, uid: 'cpu' + me, style: nextBot(room) };
+            Object.assign(room.game.players[me], ai);
+            room.seats[me] = ai;
           } else room.seats[me] = null;
           room.clients.delete(id);
           send(c, { closed: true });
           c.close();
         } else if (msg.type === 'start' && host) {
+          if (Date.now() < room.readyAt) return error('패를 정리하고 있어요');
           if (!start(room)) return error('한 명 이상 입장해야 해요');
         } else if (msg.type === 'act' && room.game && typeof msg.move === 'string') {
-          if (!act(room.game, me, msg.rev, msg.move)) return error('현재 차례와 패를 확인해 주세요');
+          if (Date.now() < room.readyAt) return error('패를 정리하고 있어요');
+          const before = structuredClone(room.game);
+          if (!act(room.game, me, msg.rev, msg.move)) {
+            update(room, id, c);
+            return error('현재 차례와 패를 확인해 주세요');
+          }
+          room.readyAt = Date.now() + turnDuration(before, room.game);
         } else if (msg.type !== 'active') return;
         touch(room);
         broadcast(room);

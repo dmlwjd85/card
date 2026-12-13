@@ -1,3 +1,4 @@
+import { personalities, styles } from './opponent';
 import { coordinates, visibleFloor } from './floor';
 import { groups, kind, label, month, months, same, score } from './cards';
 import { moves, type Game } from './engine';
@@ -62,6 +63,9 @@ export function setup(mode: string) {
  <p>${mode === 'table' ? '이 화면이 공용 판이에요. 방을 만든 뒤 각자 폰으로 입장하세요.' : mode === 'solo' ? '상대 자리는 AI가 맡아요.' : '각자 기기에서 바닥패와 내 손패를 함께 봐요.'}</p>
  ${mode === 'normal' ? '<label>내 이름<input name="nick" maxlength="6" value="방장" required></label>' : ''}
  <div class="modes">${['2인 맞고', '3인 고스톱', '4인 광팔이'].map((n, i) => `<label><input type="radio" name="people" value="${i + 2}" ${i === (mode === 'solo' ? 0 : 2) ? 'checked' : ''}><span>${n}</span></label>`).join('')}</div>
+ <label class="opponent">첫 AI 상대<select name="firstBot" aria-label="첫 AI 상대">
+ <option value="">무작위</option>${styles.map((key) => `<option value="${key}">${personalities[key].label}</option>`).join('')}</select></label>
+ <small class="strategy">빈자리는 서로 다른 성향의 AI가 맡아요.</small>
  <label>시작 머니<input name="start" type="number" min="1" max="10000000" value="100000" required> 전</label>
  <label>1점당<input name="unit" type="number" min="1" max="10000000" value="100" required> 전</label>
  <label>광 1장당 · 인당<input name="sale" type="number" min="0" max="10000000" value="500" required> 전</label>
@@ -85,7 +89,7 @@ function plaque(v: View, i: number, skin: Skin) {
     q = score(p.won),
     a = angle(v, i),
     seller = s.seller === i;
-  return `<div class="seat seat${a} ${s.turn === i ? 'turn' : ''}"><div class="rot"><div class="won">${
+  return `<div data-angle="${a === 3 ? -90 : a * 90}" class="seat seat${a} ${s.turn === i ? 'turn' : ''}"><div class="rot"><div class="won">${
     seller
       ? ''
       : groups(p.won)
@@ -95,7 +99,7 @@ function plaque(v: View, i: number, skin: Skin) {
           )
           .join('')
   }</div>
- <div class="name">${v.online[i] ? '' : '○ '}${p.name}${p.bot ? ' · AI' : ''} <b>${seller ? '광팔이' : q.total + '점'} ${p.go ? p.go + '고' : ''}</b> ${money(p.cash)}</div></div></div>`;
+ <div class="name">${v.online[i] ? '' : '<span class="offline">연결 끊김 </span>'}${p.name}${p.bot ? ' · ' + (p.style ? personalities[p.style].label : 'AI') : ''} <b>${seller ? '광팔이' : q.total + '점'} ${p.go ? p.go + '고' : ''}</b> ${money(p.cash)}</div></div></div>`;
 }
 export function hand(s: Game, me: number, skin: Skin) {
   const p = s.players[me],
@@ -111,7 +115,7 @@ export function hand(s: Game, me: number, skin: Skin) {
   return `<div class="hand">${cards.map((c) => `<button class="held ${legal && same(s.floor, c).length ? 'match' : ''}" aria-label="${label(c)}" ${picking || legal ? 'data-cmd="move:' + (picking ? 'pick' : 'play') + c + '"' : 'disabled'}>${card(c, skin)}<i>${month(c)}월</i></button>`).join('')}</div>
  <div class="bar">${
    !mine
-     ? s.players[s.turn].name + ' 차례'
+     ? s.players[s.turn].name + (s.players[s.turn].bot ? ' · 고민 중' : ' 차례')
      : selling
        ? command(
            'sell',
@@ -161,14 +165,24 @@ export function play(v: View, skin: Skin) {
       const { x, y, midX, midY, narrowX, narrowY } = coordinates(place);
       const c = Number(id);
       const style = `--x:${x};--y:${y};--mx:${midX};--my:${midY};--nx:${narrowX};--ny:${narrowY};z-index:${place.layer}`;
-      return `<div class="stack" data-place="${c}" style="${style}">${floor.includes(c) ? card(c, skin) : ''}</div>`;
+      return `<div class="stack ${s.choices.includes(c) ? 'choice' : ''}" data-place="${c}" style="${style}">${floor.includes(c) ? card(c, skin) : ''}</div>`;
     })
     .join('');
   const actor = s.players[s.turn];
   const thinking = actor.bot && s.phase !== 'end';
-  const status = actor.name + ' · ' + (thinking ? (s.phase === 'play' ? '패 고르는 중' : '고민 중') : title);
-  return `<section class="game players${s.players.length} ${phone ? 'phone' : table ? 'table' : 'normal'}">
- <div class="gameTop">${tool('leave', 'back', '나가기')}<span>${v.code || '연습'} · ${s.round}판</span><b>${phone ? me.name + ' · ' + score(me.won).total + '점 · ' + money(me.cash) : status}</b>${btn('score', '점수', 'quiet')}${tool('settings', 'settings', '설정')}</div>
+  const pondering =
+    s.phase === 'sell'
+      ? '광을 셈하는 중'
+      : s.phase === 'decide'
+        ? '고를 할까 말까'
+        : s.phase === 'pick'
+          ? '두 장을 살피는 중'
+          : '패 고르는 중';
+  const status = actor.name + ' · ' + (thinking ? pondering : title);
+  const myTurn = phone && s.turn === v.me && s.phase !== 'end';
+  const direction = phone ? positions[side(v.seats.length, v.me)] : '';
+  return `<section data-rev="${s.rev}" class="game ${thinking ? 'thinking' : ''} ${myTurn ? 'my-turn' : ''} players${s.players.length} ${phone ? 'phone' : table ? 'table' : 'normal'}">
+ <div class="gameTop">${tool('leave', 'back', '나가기')}<span>${phone ? direction + ' 자리' : v.code || '연습'} · ${s.round}판</span><b>${phone ? (myTurn ? '내 차례 · ' : '') + me.name + ' · ' + score(me.won).total + '점 · ' + money(me.cash) : status}</b>${btn('score', '점수', 'quiet')}${tool('settings', 'settings', '설정')}</div>
  ${
    phone
      ? ''
