@@ -10,8 +10,15 @@ export const games = [
     images: ['hak.webp', 'moon.webp', 'phoenix.webp'],
     ready: true,
   },
+  {
+    id: 'geosang',
+    name: '조선의 거상',
+    blurb: '2~4명 · AI 연습 · 온라인 방 · 물산을 모아 가게를 들이고 귀인을 맞는 상인 카드게임',
+    href: './geosang/',
+    images: ['geosang-inspector.webp', 'geosang-merchant.webp', 'geosang-prince.webp'],
+    ready: true,
+  },
   { id: 'next-1', name: '새 카드게임 자리', blurb: '곧 만나요', href: '', images: ['back.webp'], ready: false },
-  { id: 'next-2', name: '새 카드게임 자리', blurb: '곧 만나요', href: '', images: ['back.webp'], ready: false },
 ];
 
 export const imageUrl = art;

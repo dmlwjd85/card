@@ -8,10 +8,12 @@
     "dev": "vite",
     "build": "vite build",
     "build:gostop": "npm --prefix gostop run build",
+    "build:geosang": "npm --prefix geosang run build",
     "test": "node --test src/games.test.js shared/resume-kit.test.js",
     "test:gostop": "npm --prefix gostop test",
-    "build:all": "npm run build && npm run build:gostop && node scripts/merge-dist.mjs",
-    "test:all": "npm test && npm run test:gostop"
+    "test:geosang": "npm --prefix geosang test",
+    "build:all": "npm run build && npm run build:gostop && npm run build:geosang && node scripts/merge-dist.mjs",
+    "test:all": "npm test && npm run test:gostop && npm run test:geosang"
   },
   "devDependencies": {
     "vite": "^6.4.1"

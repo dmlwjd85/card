@@ -1,10 +1,11 @@
 # 카드게임 라운지 (card)
 
-어른 취향으로 즐기는 카드게임 모음 사이트입니다. 지금은 **고스톱**이 들어 있고, 앞으로 다른 카드게임을 하나씩 더할 예정입니다.
-학생용 [보드게임월드](https://dmlwjd85.github.io/bgw/)에서 고스톱을 떼어 이 저장소로 옮겼습니다.
+어른 취향으로 즐기는 카드게임 모음 사이트입니다. 지금은 **고스톱**과 **조선의 거상**이 들어 있고, 앞으로 다른 카드게임을 하나씩 더할 예정입니다.
+학생용 [보드게임월드](https://dmlwjd85.github.io/bgw/)에서 고스톱을 떼어 이 저장소로 옮겼고, 조선의 거상도 같은 곳에서 가져왔습니다.
 
 - 사이트: https://dmlwjd85.github.io/card/
 - 고스톱: https://dmlwjd85.github.io/card/gostop/
+- 조선의 거상: https://dmlwjd85.github.io/card/geosang/
 
 ## 꼭 지키는 약속
 
@@ -17,12 +18,14 @@
 | 게임 | 상태 | 폴더 |
 | --- | --- | --- |
 | 고스톱 | 운영 중 (2~4명, AI 연습, 판깔기) | `gostop/` |
+| 조선의 거상 | 운영 중 (2~4명, AI 연습, 온라인 방, TV 판) | `geosang/` |
 | 새 카드게임 | 자리만 있음 | - |
 
 ## 폴더 설명
 
 - `src/`, `index.html` : 첫 화면(게임 목록). 목록은 `src/games.js` 한 곳에서 관리합니다.
 - `gostop/` : 고스톱 게임 전체(그림·소리·규칙·테스트). 자세한 내용은 `gostop/README.md`.
+- `geosang/` : 조선의 거상 게임 전체(그림·소리·규칙·테스트). 자세한 내용은 `geosang/README.md`.
 - `shared/` : 게임들이 함께 쓰는 부품(끊겼을 때 이어하기 등).
 - `public/hub/` : 첫 화면에 쓰는 카드 그림.
 - `.github/` : 자동 테스트와 자동 배포 설정.
@@ -34,9 +37,11 @@ Node.js 22가 필요합니다.
 ```sh
 npm ci                      # 첫 화면 부품 설치
 npm --prefix gostop ci      # 고스톱 부품 설치
+npm --prefix geosang ci     # 조선의 거상 부품 설치
 npm run test:all            # 테스트 전체
 npm run build:all           # 만들기 → dist/ 폴더에 사이트 완성
 npm --prefix gostop run dev # 고스톱만 띄워 보기
+npm --prefix geosang run dev # 조선의 거상만 띄워 보기
 ```
 
 ## 고치고 배포하는 방법
@@ -49,8 +54,10 @@ npm --prefix gostop run dev # 고스톱만 띄워 보기
 ## 저장되는 값(바꾸지 마세요)
 
 브라우저에 `gs-`로 시작하는 값(소리·스킨·사투리 설정)과 `bgw.resume.tickets.v1`(이어하기 표)이 저장됩니다.
+조선의 거상은 `gems-`로 시작하는 값(이름·소리·컴퓨터 설정·방 번호)을 저장합니다.
 보드게임월드와 같은 주소(dmlwjd85.github.io)라서 옮긴 뒤에도 그대로 이어집니다.
 
 ## 온라인 방
 
 기본은 보드게임월드와 같은 Firebase(실시간 방 저장소)를 씁니다. 방 이름은 `gs-`로 시작해서 마피아와 섞이지 않습니다. 자세한 내용은 `gostop/README.md`.
+조선의 거상도 같은 Firebase를 쓰고, 방 번호는 다섯 자리입니다. 보드게임월드의 조선의 거상 초대 주소와 같은 방을 씁니다.
