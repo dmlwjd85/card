@@ -30,6 +30,7 @@ jobs:
           cache-dependency-path: |
             package-lock.json
             gostop/package-lock.json
+            geosang/package-lock.json
       - name: 첫 화면 설치·테스트·빌드
         run: |
           npm ci
@@ -40,12 +41,23 @@ jobs:
           npm --prefix gostop ci
           npm --prefix gostop test
           npm --prefix gostop run build
+      - name: 조선의 거상 설치·테스트·빌드
+        run: |
+          npm --prefix geosang ci
+          npm --prefix geosang test
+          npm --prefix geosang run build
       - name: 합치기
         run: |
           node scripts/merge-dist.mjs
           test -f dist/index.html
           test -f dist/gostop/index.html
+          test -f dist/geosang/index.html
+          test -f dist/geosang/art/card-t3-c4.webp
+          test -f dist/geosang/art/noble-full-9.webp
+          test -f dist/geosang/sfx/take.mp3
+          test -f dist/geosang/voice/start.mp3
           test -f dist/hub/hak.webp
+          test -f dist/hub/geosang-merchant.webp
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
