@@ -140,6 +140,32 @@ export function bloom(
   anim.onfinish = clear;
   signal?.addEventListener('abort', clear, { once: true });
 }
+// Slap throws a quick sheet of dust outwards, then a slower plume lifts
+// off the felt. The two passes have different angles and lifetimes.
+export function dust(x: number, y: number, width: number, matched: boolean) {
+  const angle = Math.random() * 180;
+  const size = Math.max(86, width * (matched ? 4.4 : 3.15));
+  for (let i = 0; i < (matched ? 2 : 1); i++) {
+    const puff = overlay('powder');
+    puff.style.left = x + 'px';
+    puff.style.top = y + 'px';
+    puff.style.width = size + 'px';
+    puff.style.rotate = angle + i * 137 + 'deg';
+    const density = matched ? (i ? 0.58 : 0.98) : 0.69;
+    const frames = [
+      { transform: 'scale(.39,.47)', opacity: 0 },
+      { transform: 'scale(.73,.82)', opacity: density, offset: 0.12 },
+      { transform: 'scale(1,.96)', opacity: density * 0.68, offset: 0.38 },
+      { transform: 'scale(1.28,1.14)', opacity: 0 },
+    ];
+    const motion = puff.animate(frames, {
+      duration: i ? 560 : matched ? 385 : 310,
+      delay: i * 37,
+      fill: 'both',
+    });
+    motion.onfinish = () => puff.remove();
+  }
+}
 export function burst(
   key: Effect,
   x = innerWidth / 2,
@@ -270,7 +296,7 @@ export function cardHit(id: number, pan = 0, strong = false, delay = 0) {
     osc.stop(t + duration);
   });
 }
-export function rustle(delay = 0) {
+export function rustle(delay = 0, rate = 1) {
   if (!sound || !audio) return;
   const a = audio,
     t = a.currentTime + delay;
@@ -287,6 +313,7 @@ export function rustle(delay = 0) {
   filter.frequency.setValueAtTime(4600, t);
   filter.frequency.exponentialRampToValueAtTime(950, t + 0.15);
   src.buffer = flick;
+  src.playbackRate.value = rate;
   src.connect(filter).connect(a.destination);
   src.start(t);
 }

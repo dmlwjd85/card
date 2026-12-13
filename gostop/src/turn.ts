@@ -19,7 +19,7 @@ export const tempo = {
   botThrow: 428,
   stagger: 42,
   bounce: 86,
-  flip: 250,
+  flip: 510,
   reveal: 298,
   gather: 209,
   sort: 265,

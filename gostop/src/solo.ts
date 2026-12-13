@@ -1,7 +1,7 @@
 import { speakCard } from './voice';
 import { month } from './cards';
 import type { Game } from './engine';
-import { bloom, cardEffect, burst, hit, cardHit, rustle, type Effect } from './fx';
+import { bloom, cardEffect, dust, burst, hit, cardHit, rustle, type Effect } from './fx';
 import { card, type Skin } from './skins';
 
 import { tempo, type Steps } from './turn';
@@ -120,6 +120,7 @@ export async function perform(
   }
   function impact(id: number, at: Point, matched: boolean) {
     cardHit(id, (at.x - deck.x) / innerWidth, matched);
+    if (effect !== 'calm') dust(at.x, at.y, at.w, matched);
     if (matched) {
       burst(effect, at.x, at.y, 0, false, id);
       if (mine) navigator.vibrate?.([21, 32, 11]);
@@ -213,7 +214,8 @@ export async function perform(
     if (signal.aborted) return;
     if (draw >= 0) {
       layer.dataset.stage = 'flip';
-      rustle();
+      rustle(0, 0.74);
+      rustle(tempo.flip * 0.00069, 1.3);
       bar.textContent = '더미 뒤집기';
       const at = landing(draw);
       const el = piece(draw, at, true);
@@ -222,14 +224,55 @@ export async function perform(
       pile.style.setProperty('--depth', Math.ceil((before.deck.length - 1) / 3) + 'px');
       if (before.deck.length === 1) pile.style.visibility = 'hidden';
       const up = crest(draw, deck.x, deck.y - w * 0.22, 2.18);
-      shine(draw, el, up, tempo.flip * 0.55, tempo.flip * 0.45 + tempo.reveal * 0.91);
+      // Lift the back, balance on its edge, then snap through the last
+      // quarter-turn. No month or rank is visible until the front turns up.
       const face = el.querySelector<HTMLElement>('.card')!;
       const back = el.querySelector<HTMLElement>('.reverse')!;
-      void move(back, [{ transform: 'rotateY(0deg)' }, { transform: 'rotateY(180deg)' }], tempo.flip);
-      void move(face, [{ transform: 'rotateY(-180deg)' }, { transform: 'rotateY(0deg)' }], tempo.flip);
-      await move(el, [{ ...frame(deck, w), easing: 'ease-out' }, frame(up, w, -7)], tempo.flip);
+      const tilt = (turn: number) => [
+        { transform: 'rotateY(' + turn + 'deg)', easing: 'ease-out' },
+        { transform: 'rotateY(' + (turn + 18) + 'deg)', offset: 0.28, easing: 'ease-in-out' },
+        { transform: 'rotateY(' + (turn + 70) + 'deg)', offset: 0.57, easing: 'ease-out' },
+        { transform: 'rotateY(' + (turn + 79) + 'deg)', offset: 0.74, easing: 'cubic-bezier(.33,0,.09,1)' },
+        { transform: 'rotateY(' + (turn + 180) + 'deg)' },
+      ];
+      const edge = { x: deck.x - w * 0.24, y: deck.y - w * 0.53, w: w * 1.7 };
+      shine(draw, el, up, tempo.flip * 0.79, tempo.flip * 0.21 + tempo.reveal * 0.98);
+      void move(back, tilt(0), tempo.flip);
+      void move(face, tilt(-180), tempo.flip);
+      void move(
+        el,
+        [
+          { filter: 'drop-shadow(0 2px 1px #0007)' },
+          { filter: 'drop-shadow(5px 16px 8px #000b)', offset: 0.41 },
+          { filter: 'drop-shadow(0 23px 12px #0009)' },
+        ],
+        tempo.flip,
+      );
+      await move(
+        el,
+        [
+          { ...frame(deck, w), easing: 'ease-out' },
+          {
+            ...frame({ x: deck.x + w * 0.14, y: deck.y - w * 0.21, w: w * 1.26 }, w, 6),
+            offset: 0.27,
+            easing: 'ease-in-out',
+          },
+          { ...frame(edge, w, -11), offset: 0.58, easing: 'ease-out' },
+          { ...frame(edge, w, -13, 1.02), offset: 0.74, easing: 'cubic-bezier(.18,.75,.32,1)' },
+          frame(up, w, -7),
+        ],
+        tempo.flip,
+      );
       if (signal.aborted) return;
       layer.dataset.stage = 'reveal';
+      void move(
+        el,
+        [
+          { filter: 'drop-shadow(0 23px 12px #0009)', offset: 0.46 },
+          { filter: 'drop-shadow(0 2px 1px #0006)' },
+        ],
+        tempo.reveal,
+      );
       await move(
         el,
         [

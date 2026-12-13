@@ -1,11 +1,13 @@
 import { kind, label } from './cards';
 import back from './art/back.webp';
 import seasons from './art/seasons.webp';
+import powder from './art/powder.webp';
 
 export const skins = {
+  ivory: { name: '전통 나전' },
+  pearl: { name: '흑칠 나전' },
   modern: { name: '모던 클래식' },
   folk: { name: '한지 민화' },
-  pearl: { name: '나전칠기' },
 };
 export type Skin = keyof typeof skins;
 const art = import.meta.glob<string>('./art/*/*.webp', {
@@ -25,10 +27,10 @@ export function faceUrl(id: number, skin: Skin) {
 const loaded = new Map<string, HTMLImageElement>();
 export function warmDeck(skin: Skin) {
   const urls = Array.from({ length: 48 }, (_, id) => faceUrl(id, skin));
-  for (const url of [back, seasons, ...urls]) {
+  for (const url of [back, seasons, powder, ...urls]) {
     if (loaded.has(url)) continue;
     const image = new Image();
-    image.fetchPriority = url === seasons ? 'auto' : 'low';
+    image.fetchPriority = url === seasons || url === powder ? 'auto' : 'low';
     image.onerror = () => loaded.delete(url);
     image.src = url;
     loaded.set(url, image);

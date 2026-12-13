@@ -34,7 +34,7 @@ const params = new URL(location.href).searchParams;
 const base = location.origin + location.pathname;
 const pref = (key: string) => localStorage.getItem('gs-' + key);
 const save = (key: string, v: string) => localStorage.setItem('gs-' + key, v);
-let skin: Skin = keys.find((k) => k === pref('skin')) ?? 'pearl';
+let skin: Skin = keys.find((k) => k === pref('skin')) ?? 'ivory';
 let effect: Effect = (Object.keys(effects) as Effect[]).find((k) => k === pref('effect')) ?? 'auto';
 let sound = pref('sound') !== 'off';
 let state: View | undefined,
@@ -473,7 +473,7 @@ function settings() {
     .map((s, i) => (s && !state!.online[i] ? btn('replace:' + i, s.name + ' · AI 교체', 'wide') : ''))
     .join('');
   modal(
-    `<h2>환경 설정</h2><p>화투 스킨</p><div class="pair">${keys.map((k) => btn('skin:' + k, skins[k].name, skin === k ? 'on' : '')).join('')}</div><p>타격 효과</p><div class="pair effect-options">${(Object.keys(effects) as Effect[]).map((k) => btn('effect:' + k, effects[k].name, effect === k ? 'on' : '')).join('')}</div>${lineSettings()}${state?.mode === 'table' && !state.host ? '' : musicSettings()}<hr><div class="pair">${btn('sound', sound ? '소리 켜짐' : '소리 꺼짐')}${btn('full', '전체 화면')}${btn('help', '게임 방법')}</div>${state?.host ? disconnected : ''}`,
+    `<h2>환경 설정</h2><p>화투 스킨</p><div class="pair effect-options">${keys.map((k) => btn('skin:' + k, skins[k].name, skin === k ? 'on' : '')).join('')}</div><p>타격 효과</p><div class="pair effect-options">${(Object.keys(effects) as Effect[]).map((k) => btn('effect:' + k, effects[k].name, effect === k ? 'on' : '')).join('')}</div>${lineSettings()}${state?.mode === 'table' && !state.host ? '' : musicSettings()}<hr><div class="pair">${btn('sound', sound ? '소리 켜짐' : '소리 꺼짐')}${btn('full', '전체 화면')}${btn('help', '게임 방법')}</div>${state?.host ? disconnected : ''}`,
   );
 }
 function handle(cmd: string) {
