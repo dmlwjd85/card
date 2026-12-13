@@ -26,7 +26,7 @@ test('열려 있는 게임 폴더에 package.json이 있다', () => {
   }
 });
 
-test('첫 화면은 돈·결제 요소를 두지 않는다고 밝힌다', () => {
+test('첫 화면은 실제 돈이 오가지 않는다고 밝힌다', () => {
   const html = readFileSync(new URL('./hub.js', import.meta.url), 'utf8');
-  assert.match(html, /점수만/);
+  assert.match(html, /가상 점수/);
 });
