@@ -19,6 +19,6 @@ document.getElementById('app').innerHTML = `
   </header>
   <section class="list" aria-label="게임 목록">${games.map(card).join('')}</section>
   <footer class="note">
-    <p>이 사이트에서는 돈이 오가지 않습니다. 점수만 사용합니다.</p>
+    <p>실제 돈은 오가지 않습니다. 환전할 수 없는 가상 점수(전)만 사용합니다.</p>
     <p>어른 취향의 디자인과 정식 규칙(광박·피박 등)을 담았고, 학생용 보드게임월드와는 별개의 사이트입니다.</p>
   </footer>`;
