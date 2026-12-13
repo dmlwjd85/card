@@ -1,0 +1,12 @@
+name: 새 카드게임·기능 아이디어
+description: 추가하고 싶은 카드게임이나 기능
+title: "[아이디어] "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: what
+    attributes: { label: 무엇을 추가하고 싶나요?, description: "돈이 오가는 요소 없이 점수만 쓰는 게임이어야 합니다." }
+    validations: { required: true }
+  - type: textarea
+    id: rules
+    attributes: { label: 규칙이나 참고할 자료 }

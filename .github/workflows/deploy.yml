@@ -1,0 +1,61 @@
+name: Deploy
+
+# main에 합쳐지면 테스트·빌드 후 GitHub Pages(https://dmlwjd85.github.io/card/)에 자동 배포한다.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      VITE_GOSTOP_WS: ${{ vars.VITE_GOSTOP_WS }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            gostop/package-lock.json
+      - name: 첫 화면 설치·테스트·빌드
+        run: |
+          npm ci
+          npm test
+          npm run build
+      - name: 고스톱 설치·테스트·빌드
+        run: |
+          npm --prefix gostop ci
+          npm --prefix gostop test
+          npm --prefix gostop run build
+      - name: 합치기
+        run: |
+          node scripts/merge-dist.mjs
+          test -f dist/index.html
+          test -f dist/gostop/index.html
+          test -f dist/hub/hak.webp
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

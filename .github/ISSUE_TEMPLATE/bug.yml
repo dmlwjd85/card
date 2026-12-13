@@ -1,0 +1,19 @@
+name: 오류 신고
+description: 게임이 이상하게 움직이거나 화면이 깨질 때
+title: "[오류] "
+labels: ["bug"]
+body:
+  - type: input
+    id: game
+    attributes: { label: 어느 게임인가요?, placeholder: 고스톱 }
+    validations: { required: true }
+  - type: textarea
+    id: steps
+    attributes: { label: 어떻게 하면 생기나요?, description: 누른 순서대로 적어 주세요., placeholder: "1. 혼자 연습을 연다\n2. ..." }
+    validations: { required: true }
+  - type: textarea
+    id: expect
+    attributes: { label: 원래는 어떻게 되어야 하나요? }
+  - type: input
+    id: device
+    attributes: { label: 기기와 브라우저, placeholder: 갤럭시 S24 / 크롬 }

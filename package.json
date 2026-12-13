@@ -1,0 +1,19 @@
+{
+  "name": "card",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "카드게임 라운지: 어른 취향 카드게임 모음. 배포 주소는 /card/ 이다.",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "build:gostop": "npm --prefix gostop run build",
+    "test": "node --test src/games.test.js shared/resume-kit.test.js",
+    "test:gostop": "npm --prefix gostop test",
+    "build:all": "npm run build && npm run build:gostop && node scripts/merge-dist.mjs",
+    "test:all": "npm test && npm run test:gostop"
+  },
+  "devDependencies": {
+    "vite": "^6.4.1"
+  }
+}

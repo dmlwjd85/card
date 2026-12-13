@@ -1,0 +1,44 @@
+name: CI
+
+# 풀 리퀘스트(고치자는 제안)마다 테스트와 빌드를 자동으로 돌린다.
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            gostop/package-lock.json
+      - name: 첫 화면 설치·테스트·빌드
+        run: |
+          npm ci
+          npm test
+          npm run build
+      - name: 고스톱 설치·테스트·빌드
+        run: |
+          npm --prefix gostop ci
+          npm --prefix gostop test
+          npm --prefix gostop run build
+      - name: 합치기
+        run: |
+          node scripts/merge-dist.mjs
+          test -f dist/index.html
+          test -f dist/gostop/index.html
+          test -f dist/hub/hak.webp
