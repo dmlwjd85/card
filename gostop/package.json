@@ -9,7 +9,8 @@
     "preview": "npm start",
     "test": "vitest run",
     "start": "node dist-server/main.js",
-    "voice": "node --experimental-strip-types --env-file-if-exists=.env.local scripts/voice.ts"
+    "voice": "node --experimental-strip-types --env-file-if-exists=.env.local scripts/voice.ts",
+    "music": "node --experimental-strip-types --env-file-if-exists=.env.local scripts/music.ts"
   },
   "dependencies": {
     "@fontsource/east-sea-dokdo": "^5.3.1",

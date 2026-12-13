@@ -58,6 +58,12 @@ docker run --rm -e GOSTOP_MASTER_PASSWORD -p 3000:3000 bgw-gostop
 
 게임 중에는 한 곡을 끊김 없이 반복한다. 판깔기 모드는 공용 판만 재생한다. 기본 음량은 35%이며 기기에 저장한다. 패 대사 재생 중에는 선택한 음량의 28%로 낮췄다가 복귀한다. 배경음악을 0%로 설정하면 대사와 효과음만 남는다. 전체 소리를 끄거나 화면을 숨기면 음악이 중단된다.
 
+### Google AI Studio에서 배경음악 제작
+
+* `npm run music`은 나전칠기 판에 맞춘 32마디 연주곡 프롬프트를 출력한다. Google AI Studio에서 Lyria로 생성한 파일이 있다면 `npm run music -- --import 곡.mp3`로 가져온다. 이 과정은 로컬에서만 실행된다.
+* 직접 생성하려면 공식 Gemini API CLI와 FFmpeg를 설치한다. CLI가 PATH에 없으면 GEMINI_API_BIN에 실행 파일의 경로를 지정한다. `gemini-api auth login`으로 인증하거나 비밀 변수 GEMINI_API_KEY를 사용한다. 요금과 사용 권한을 확인한 뒤 `npm run music -- --generate`로 Lyria 3.5에 요청한다.
+* 두 방법 모두 FFmpeg로 기존 곡과 비슷한 음량을 목표로 조정한 preview.mp3를 music-drafts 아래 새 폴더에 저장한다. 원본과 게임 음원은 유지한다. 실제 길이, 반복 경계와 패 대사가 잘 들리는지 확인한 뒤 게임에 적용한다.
+
 ## 패 대사와 ElevenLabs
 
 환경 설정의 패 대사에서 9개 지역 말투와 표준어를 고른다. 기본은 충남이다. 패 보기에서 한 장을 누르면 그 패의 효과음과 대사를 확인할 수 있다. 대사는 각 지역 구어체를 바탕으로 각색했다. 지역별 억양은 음원과 기기에 따라 달라진다.
