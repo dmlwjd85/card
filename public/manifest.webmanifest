@@ -1,0 +1,20 @@
+{
+  "name": "카드게임 라운지",
+  "short_name": "카드 라운지",
+  "description": "어른 취향으로 즐기는 카드게임 모음. 돈이 오가지 않고 점수만 씁니다.",
+  "lang": "ko",
+  "dir": "ltr",
+  "id": "/card/",
+  "start_url": "/card/",
+  "scope": "/card/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#04251f",
+  "theme_color": "#04251f",
+  "categories": ["games"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
