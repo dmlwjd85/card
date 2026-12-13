@@ -143,6 +143,11 @@ function presentPractice() {
 // 같은 판 버전의 접속 알림은 재생 중인 동작을 되감지 않는다.
 async function present(v: View) {
   const after = v.game;
+  // 접속 정보만 달라졌다면 누르는 중인 손패와 전송 잠금을 유지한다.
+  if (!motion && after && state?.game?.rev === after.rev && !v.pause) {
+    receive(v);
+    return;
+  }
   if (motion && after && motion.view.game?.rev === after.rev) {
     motion.view = v;
     return;
@@ -244,14 +249,24 @@ function receive(v: View, animated = false, nextBoard?: Element) {
       }),
     );
   }
-  if (
-    old &&
-    old.rev === v.game?.rev &&
-    old.phase === v.game?.phase &&
-    app.querySelector('.game') &&
-    app.dataset.online === String(v.online)
-  )
+  if (old && old.rev === v.game?.rev && old.phase === v.game?.phase && app.querySelector('.game')) {
+    if (app.dataset.online !== String(v.online)) {
+      app.dataset.online = String(v.online);
+      v.online.forEach((online, i) => {
+        const label = app.querySelector('.seat' + angle(v, i) + ' .name');
+        if (!label) return;
+        const mark = label.querySelector('.offline');
+        if (online) mark?.remove();
+        else if (!mark) {
+          const status = document.createElement('span');
+          status.className = 'offline';
+          status.textContent = '연결 끊김 ';
+          label.prepend(status);
+        }
+      });
+    }
     return;
+  }
   dropLift();
   app.dataset.online = String(v.online);
   // 도착 좌표를 잰 DOM을 그대로 사용해 원화와 손패를 두 번 만들지 않는다.

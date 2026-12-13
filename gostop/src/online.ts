@@ -364,9 +364,13 @@ export class Online {
     this.channel = channel;
     const path = base(this.code);
     await set(this.path(channel + '/hostUid'), this.uid);
-    await onDisconnect(this.path(channel + '/hostUid')).remove();
+    // 복구 시 최신 접속 상태를 먼저 받는다. 참가자가 한꺼번에 끊겨 보이는 중간 판을 보내지 않는다.
+    const [, present] = await Promise.all([
+      onDisconnect(this.path(channel + '/hostUid')).remove(),
+      get(this.path(channel + '/joinRequests')),
+    ]);
     this.match = match;
-    this.online.add(this.uid);
+    this.online = new Set([this.uid, ...Object.keys(present.val() ?? {})]);
     await this.publish();
     if (this.readyState !== 1) return;
     this.watchConnection(async () => {});
@@ -384,7 +388,9 @@ export class Online {
       onValue(
         this.path(channel + '/joinRequests'),
         (s) => {
-          this.online = new Set([this.uid, ...Object.keys(s.val() ?? {})]);
+          const active = new Set([this.uid, ...Object.keys(s.val() ?? {})]);
+          if (active.size === this.online.size && [...active].every((id) => this.online.has(id))) return;
+          this.online = active;
           void this.publish().catch(this.fail);
         },
         this.fail,
