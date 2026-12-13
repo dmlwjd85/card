@@ -11,7 +11,7 @@ import {
   runTransaction,
   type Database,
 } from 'firebase/database';
-import { firebaseConfig } from '../../mafia/src/firebase-config';
+import { firebaseConfig } from './firebase-config';
 import { PIN_SHA256 } from '../../shared/rooms-pin';
 import { act, type Rules } from './engine';
 import { thinkTime } from './opponent';

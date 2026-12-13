@@ -1,18 +1,17 @@
-# 보드게임월드 고스톱
+# 카드게임 고스톱
 
 ## 실행
 
-Node.js 22 기준으로 저장소 루트에서 다음을 실행한다.
+Node.js 22 기준으로 저장소의 gostop 폴더에서 다음을 실행한다.
 
 ```sh
-cd gostop
 npm ci
 npm test
 npm run build
 npm start
 ```
 
-기본 주소는 http://localhost:3000/bgw/gostop/ 이다. 같은 Wi-Fi에서 여러 기기로 플레이할 때는 처음부터 컴퓨터의 LAN IP를 주소에 사용한다. QR에 현재 접속 주소가 들어간다. 한 기기에서 여러 사람을 시험할 때는 독립 브라우저 프로필을 사용한다. 같은 프로필은 재접속으로 처리한다.
+기본 주소는 http://localhost:3000/card/gostop/ 이다. 같은 Wi-Fi에서 여러 기기로 플레이할 때는 처음부터 컴퓨터의 LAN IP를 주소에 사용한다. QR에 현재 접속 주소가 들어간다. 한 기기에서 여러 사람을 시험할 때는 독립 브라우저 프로필을 사용한다. 같은 프로필은 재접속으로 처리한다.
 
 * 일반 모드에서 방장도 한 자리를 맡는다. 나머지 플레이어는 방 번호 6자리 또는 QR로 입장한다.
 * 판깔기 모드에서 태블릿은 공용 판만 표시한다. 스마트폰에서 자리를 골라 손패를 받는다. 아래·왼쪽·위·오른쪽은 태블릿 상단 표시줄 기준이다. 입장을 마친 뒤 방장이 시작하면 빈자리를 AI가 맡는다.
@@ -21,7 +20,7 @@ npm start
 
 ## 운영
 
-서버 한 프로세스가 화면과 WebSocket을 함께 제공한다. 기본 포트는 3000이며 PORT로 변경한다. 외부 운영은 HTTPS와 WSS를 사용하고 역방향 프록시에서 /bgw/gostop/ws 업그레이드를 허용한다. GitHub Pages에서 별도 서버를 지정하지 않으면 기존 보드게임월드의 Firebase 익명 로그인과 Realtime Database로 연결한다. 로컬에서 같은 방식을 검증하려면 VITE_GOSTOP_FIREBASE=1로 빌드한다. 저장소의 Actions 변수 VITE_GOSTOP_WS에 서버 주소를 지정하면 전용 WebSocket 서버가 우선한다.
+서버 한 프로세스가 화면과 WebSocket을 함께 제공한다. 기본 포트는 3000이며 PORT로 변경한다. 외부 운영은 HTTPS와 WSS를 사용하고 역방향 프록시에서 /card/gostop/ws 업그레이드를 허용한다. GitHub Pages에서 별도 서버를 지정하지 않으면 기존 보드게임월드의 Firebase 익명 로그인과 Realtime Database로 연결한다. 로컬에서 같은 방식을 검증하려면 VITE_GOSTOP_FIREBASE=1로 빌드한다. 저장소의 Actions 변수 VITE_GOSTOP_WS에 서버 주소를 지정하면 전용 WebSocket 서버가 우선한다.
 
 ### Firebase 방
 
@@ -34,8 +33,8 @@ npm start
 Docker로 패키징할 때는 위 빌드를 마친 gostop 디렉터리에서 다음을 실행한다. 이미지에는 빌드 산출물과 런타임 의존성만 포함한다.
 
 ```sh
-docker build -t bgw-gostop .
-docker run --rm -e GOSTOP_MASTER_PASSWORD -p 3000:3000 bgw-gostop
+docker build -t card-gostop .
+docker run --rm -e GOSTOP_MASTER_PASSWORD -p 3000:3000 card-gostop
 ```
 
 * 진행 중인 방 목록은 요청마다 서버에서 비밀번호를 확인한다. 기본값은 마피아와 공유하는 검증값이다. 공개 운영 전에는 서버 전용 환경변수 GOSTOP_MASTER_PASSWORD로 긴 고유 비밀번호를 주입한다. 클라이언트 변수에 넣지 않는다. 마스터에게도 손패와 더미 순서를 제공하지 않는다.

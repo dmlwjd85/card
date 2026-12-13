@@ -34,7 +34,7 @@ export const tools = (sound: boolean) =>
   tool('help', 'help', '게임 방법') +
   tool('settings', 'settings', '설정');
 export function home(skin: Skin, sound: boolean, resume: string) {
-  return `<section class="home"><header><a href="../">${icon('back')} 보드게임월드</a><nav>${tools(sound)}</nav></header>
+  return `<section class="home"><header><a href="../">${icon('back')} 카드게임</a><nav>${tools(sound)}</nav></header>
  <div class="hero"><div class="menu">
  <div class="title"><h1>고스톱</h1><b>花鳥</b></div>
  <div class="actions">

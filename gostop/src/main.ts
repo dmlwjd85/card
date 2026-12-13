@@ -383,7 +383,7 @@ async function send(type: string, extra: Record<string, unknown> = {}) {
   }
   if (socket?.readyState === WebSocket.CONNECTING) return;
   const endpoint =
-    import.meta.env.VITE_GOSTOP_WS || location.origin.replace(/^http/, 'ws') + '/bgw/gostop/ws';
+    import.meta.env.VITE_GOSTOP_WS || location.origin.replace(/^http/, 'ws') + '/card/gostop/ws';
   if (loading) return;
   loading = true;
   let ws: WebSocket | import('./online').Online;

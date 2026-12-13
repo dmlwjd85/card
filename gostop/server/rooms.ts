@@ -8,7 +8,7 @@ import { act } from '../src/engine';
 import { automate, nextBot, create, cleanName, expired, start, view, type Room, TTL } from '../src/room';
 
 export function mount(server: Server, secret = process.env.GOSTOP_MASTER_PASSWORD) {
-  const ws = new WebSocketServer({ server, path: '/bgw/gostop/ws', maxPayload: 2048 });
+  const ws = new WebSocketServer({ server, path: '/card/gostop/ws', maxPayload: 2048 });
   type Live = Room & {
     clients: Map<string, WebSocket>;
     readyAt: number;

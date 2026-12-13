@@ -13,7 +13,7 @@ it('실제 소켓에서 마스터 인증을 확인하고 마지막 조작 후 20
   await once(server, 'listening');
   const address = server.address();
   if (!address || typeof address === 'string') throw Error('port');
-  const url = 'ws://127.0.0.1:' + address.port + '/bgw/gostop/ws';
+  const url = 'ws://127.0.0.1:' + address.port + '/card/gostop/ws';
   const admin = new WebSocket(url),
     host = new WebSocket(url);
   async function request(c: WebSocket, data: object) {
@@ -63,7 +63,7 @@ it('실제 두 기기의 차례와 남은 연출 시간을 맞추고 중복 입�
   await once(server, 'listening');
   const address = server.address();
   if (!address || typeof address === 'string') throw Error('port');
-  const url = 'ws://127.0.0.1:' + address.port + '/bgw/gostop/ws';
+  const url = 'ws://127.0.0.1:' + address.port + '/card/gostop/ws';
   const a = new WebSocket(url),
     b = new WebSocket(url);
   async function request(c: WebSocket, data: object) {

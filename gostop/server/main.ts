@@ -3,15 +3,15 @@ import { readFile } from 'node:fs/promises';
 import { mount } from './rooms';
 const server = createServer(async (req, res) => {
   const path = (req.url ?? '').split('?')[0];
-  if (path === '/bgw/') {
-    res.writeHead(302, { location: 'https://dmlwjd85.github.io/bgw/' }).end();
+  if (path === '/card/') {
+    res.writeHead(302, { location: 'https://dmlwjd85.github.io/card/' }).end();
     return;
   }
-  if (path === '/' || path === '/bgw/gostop') {
-    res.writeHead(302, { location: '/bgw/gostop/' }).end();
+  if (path === '/' || path === '/card/gostop') {
+    res.writeHead(302, { location: '/card/gostop/' }).end();
     return;
   }
-  const file = path.replace(/^\/bgw\/gostop\//, '') || 'index.html';
+  const file = path.replace(/^\/card\/gostop\//, '') || 'index.html';
   const types: Record<string, string> = {
     html: 'text/html; charset=utf-8',
     js: 'text/javascript',
