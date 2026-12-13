@@ -43,7 +43,10 @@ let state: View | undefined,
   invite = '',
   timer = 0,
   toastTimer = 0;
-let socket: WebSocket | undefined,
+const useCloud =
+  !import.meta.env.VITE_GOSTOP_WS &&
+  (location.hostname.endsWith('.github.io') || import.meta.env.VITE_GOSTOP_FIREBASE === '1');
+let socket: WebSocket | import('./online').Online | undefined,
   retry = 0;
 const id =
   pref('token') ||
@@ -344,7 +347,8 @@ function reset(clear = true) {
 }
 const field = (name: string, placeholder: string, opts: string) =>
   `<input class="wide" aria-label="${placeholder}" name="${name}" placeholder="${placeholder}" required ${opts}>`;
-function send(type: string, extra: Record<string, unknown> = {}) {
+let loading = false;
+async function send(type: string, extra: Record<string, unknown> = {}) {
   const data = JSON.stringify({ type, id, ...extra });
   if (socket?.readyState === WebSocket.OPEN) {
     socket.send(data);
@@ -353,14 +357,24 @@ function send(type: string, extra: Record<string, unknown> = {}) {
   if (socket?.readyState === WebSocket.CONNECTING) return;
   const endpoint =
     import.meta.env.VITE_GOSTOP_WS || location.origin.replace(/^http/, 'ws') + '/bgw/gostop/ws';
-  if (location.hostname.endsWith('.github.io') && !import.meta.env.VITE_GOSTOP_WS) {
-    notify('실시간 방 서버가 설정되지 않았어요. 혼자 연습을 이용해 주세요.');
+  if (loading) return;
+  loading = true;
+  let ws: WebSocket | import('./online').Online;
+  try {
+    if (useCloud) notify('실시간 방에 연결하는 중…');
+    ws = socket = useCloud ? new (await import('./online')).Online() : new WebSocket(endpoint);
+  } catch {
+    notify('네트워크 연결을 확인해 주세요.');
     return;
+  } finally {
+    loading = false;
   }
-  const ws = (socket = new WebSocket(endpoint));
-  const timeout = setTimeout(() => {
-    if (ws.readyState !== WebSocket.OPEN) ws.close();
-  }, 7000);
+  const timeout = setTimeout(
+    () => {
+      if (ws.readyState !== WebSocket.OPEN) ws.close();
+    },
+    useCloud ? 18000 : 7000,
+  );
   ws.onopen = () => {
     clearTimeout(timeout);
     ws.send(data);
@@ -374,7 +388,7 @@ function send(type: string, extra: Record<string, unknown> = {}) {
       retry = window.setTimeout(() => send('find', { code: state?.code }), 2200);
     } else notify('방 서버에 연결할 수 없어요. 혼자 연습은 가능해요.');
   };
-  ws.onmessage = (e) => {
+  ws.onmessage = (e: { data: string }) => {
     if (socket !== ws) return;
     const msg = JSON.parse(e.data);
     if (msg.error) {
@@ -469,9 +483,11 @@ function handle(cmd: string) {
     case 'normal':
     case 'table':
     case 'solo':
+      if (useCloud && key !== 'solo') void import('./online').then((m) => m.connect()).catch(() => {});
       modal(setup(key));
       break;
     case 'join':
+      if (useCloud) void import('./online').then((m) => m.connect()).catch(() => {});
       modal(
         '<form data-form="join"><h2>방 입장</h2>' +
           field('code', '방 번호 6자리', 'inputmode="numeric" pattern="[0-9]{6}" maxlength="6"') +

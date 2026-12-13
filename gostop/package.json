@@ -15,6 +15,7 @@
   "dependencies": {
     "@fontsource/east-sea-dokdo": "^5.3.1",
     "@fontsource/gowun-batang": "^5.3.0",
+    "firebase": "^11.10.0",
     "qrcode": "^1.5.4",
     "ws": "^8.23.2"
   },

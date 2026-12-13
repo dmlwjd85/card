@@ -75,7 +75,7 @@ export function setup(mode: string) {
 export function lobby(v: View, qr: string) {
   const n = v.seats.length;
   return `<section class="lobby"><article><small>${v.mode === 'table' ? '판깔기' : '일반'} 모드 · ${n}인</small><h2>방 번호 ${v.code}</h2>
- <p>스마트폰으로 QR을 찍거나 방 번호를 입력하세요.</p>
+ <p>QR 또는 방 번호로 입장하세요. 방장은 이 화면을 열어 두세요.</p>
  <div class="invites"><div>${qr ? '<img width="174" alt="입장 QR 코드" src="' + qr + '">' : ''}${btn('link', '초대 링크 복사', 'wide')}</div><div>${v.seats.map((s, i) => `<div class="row"><small>${positions[side(n, i)]}</small><strong>${s?.name || '빈자리'}</strong><small>${i === v.me ? '나' : s ? (v.online[i] ? '준비' : v.host ? btn('replace:' + i, '자리 비우기') : '끊김') : 'AI 대기'}</small></div>`).join('')}</div></div>
  <p>시작 ${money(v.rules.start)} · 점당 ${money(v.rules.unit)} · 광 ${money(v.rules.sale)}</p>
  ${v.host ? btn('start', '게임 시작 · 빈자리는 AI', 'primary wide') : '<p>방장이 시작할 때까지 기다려 주세요.</p>'}
