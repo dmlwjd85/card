@@ -1648,3 +1648,62 @@ dialog[open] {
     padding: 5px 12px;
   }
 }
+
+/* 고스톱 첫 화면과 대국 중에는 설정을 열지 않고 화면을 전환한다. */
+.fullscreen {
+  border-radius: 22px;
+  padding-inline: 13px;
+  gap: 7px;
+  white-space: nowrap;
+}
+article > .fullscreen {
+  float: right;
+  margin: -7px -7px 0 6px;
+}
+.gameTop .fullscreen {
+  border: var(--edge);
+  padding-block: 6px;
+  font-size: 14px;
+}
+.gameTop {
+  padding-left: max(1vw, env(safe-area-inset-left));
+  padding-right: max(1vw, env(safe-area-inset-right));
+}
+.home header {
+  padding-inline: max(0px, env(safe-area-inset-left) - 4vw) max(0px, env(safe-area-inset-right) - 4vw);
+}
+#toast {
+  width: max-content;
+  max-width: 92vw;
+  text-align: center;
+}
+@media (max-width: 740px) {
+  .gameTop .fullscreen,
+  article > .fullscreen {
+    padding: 8px;
+  }
+  .gameTop .fullscreen span,
+  article > .fullscreen span {
+    display: none;
+  }
+}
+@media (max-width: 440px) {
+  .home nav {
+    gap: 5px;
+  }
+  .home .tool {
+    padding: 8px;
+  }
+  .home .fullscreen {
+    font-size: 13px;
+    gap: 5px;
+  }
+  .gameTop .tool {
+    padding-inline: 7px;
+  }
+}
+@media (max-width: 369px) {
+  .home .fullscreen span {
+    display: none;
+  }
+}
