@@ -1,3 +1,4 @@
+import { isFullscreen, toggleFullscreen } from './fullscreen';
 import { timing } from './turn';
 import { toggleMusicPreview, gameMusic, musicSettings, musicVolume, endMusicPreview } from './music';
 import { reaction } from './reactions';
@@ -25,7 +26,7 @@ import {
   type View,
 } from './room';
 import { skins, warmDeck, type Skin } from './skins';
-import { album, angle, btn, home, keys, lobby, money, play, setup, tool } from './ui';
+import { album, angle, btn, home, keys, lobby, money, play, setup, syncFullscreenButtons, tool } from './ui';
 
 const app = document.querySelector('main')!,
   dialog = document.querySelector('dialog')!,
@@ -71,6 +72,12 @@ function modal(html: string) {
   dialog.innerHTML = tool('close', 'close', '닫기') + html;
   if (!dialog.open) dialog.showModal();
 }
+function syncFullscreen() {
+  syncFullscreenButtons(isFullscreen());
+}
+document.addEventListener('fullscreenchange', syncFullscreen);
+document.addEventListener('webkitfullscreenchange', syncFullscreen);
+
 function render() {
   const ticket = readTicket(localStorage, 'gostop');
   app.innerHTML = state
@@ -82,6 +89,7 @@ function render() {
         sound,
         ticket && /^\d{6}$/.test(ticket.room) && Date.now() - ticket.savedAt < TTL ? ticket.room : '',
       );
+  syncFullscreen();
 }
 let motion: { view: View; control: AbortController } | undefined;
 let sending = false;
@@ -282,8 +290,10 @@ function receive(v: View, animated = false, nextBoard?: Element) {
   dropLift();
   app.dataset.online = String(v.online);
   // 도착 좌표를 잰 DOM을 그대로 사용해 원화와 손패를 두 번 만들지 않는다.
-  if (nextBoard) app.replaceChildren(nextBoard);
-  else render();
+  if (nextBoard) {
+    app.replaceChildren(nextBoard);
+    syncFullscreen();
+  } else render();
   if (v.game && (!old || old.round !== v.game.round)) {
     if (v.mode === 'normal' || v.host) warmVoice();
     hit(-0.6);
@@ -475,6 +485,7 @@ function settings() {
   modal(
     `<h2>환경 설정</h2><p>화투 스킨</p><div class="pair effect-options">${keys.map((k) => btn('skin:' + k, skins[k].name, skin === k ? 'on' : '')).join('')}</div><p>타격 효과</p><div class="pair effect-options">${(Object.keys(effects) as Effect[]).map((k) => btn('effect:' + k, effects[k].name, effect === k ? 'on' : '')).join('')}</div>${lineSettings()}${state?.mode === 'table' && !state.host ? '' : musicSettings()}<hr><div class="pair">${btn('sound', sound ? '소리 켜짐' : '소리 꺼짐')}${btn('full', '전체 화면')}${btn('help', '게임 방법')}</div>${state?.host ? disconnected : ''}`,
   );
+  syncFullscreen();
 }
 function handle(cmd: string) {
   unlock(sound);
@@ -605,8 +616,7 @@ function handle(cmd: string) {
       settings();
       break;
     case 'full':
-      if (document.fullscreenElement) void document.exitFullscreen();
-      else document.documentElement.requestFullscreen?.().catch(() => notify('전체 화면을 지원하지 않아요'));
+      void toggleFullscreen(notify);
       break;
     case 'sound':
       stopLine();

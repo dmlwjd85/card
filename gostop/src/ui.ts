@@ -18,6 +18,7 @@ const icons = {
   lock: 'M5 11H19V21H5Z M8 11V7A4 4 0 1 1 16 7V11 M12 15V17',
   right: 'M8 5L15 12L8 19',
   close: 'M6 6L18 18 M6 18L18 6',
+  shrink: 'M3 9H9V3 M15 3V9H21 M21 15H15V21 M9 21V15H3',
   expand: 'M3 9V3H9 M15 3H21V9 M21 15V21H15 M9 21H3V15',
 };
 export function icon(k: keyof typeof icons) {
@@ -27,9 +28,29 @@ export const btn = (cmd: string, name: string, cls = '') =>
   `<button type="button" data-cmd="${cmd}" class="${cls}">${name}</button>`;
 export const tool = (cmd: string, k: keyof typeof icons, title: string) =>
   `<button type="button" data-cmd="${cmd}" aria-label="${title}" title="${title}" class="tool">${icon(k)}</button>`;
+const fullscreenTool = () =>
+  `<button type="button" data-cmd="full" class="tool fullscreen" title="전체 화면" aria-label="전체 화면">${icon('expand')}<span>전체 화면</span></button>`;
+
+// 판을 다시 그리면 드래그 중인 손패와 애니메이션이 끊기므로 버튼만 갱신한다.
+export function syncFullscreenButtons(active: boolean) {
+  const label = active ? '전체 화면 종료' : '전체 화면';
+  for (const button of document.querySelectorAll<HTMLButtonElement>('[data-cmd="full"]')) {
+    const caption = button.querySelector('span');
+    if (caption) {
+      button.title = label;
+      button.setAttribute('aria-label', label);
+      button.querySelector('path')!.setAttribute('d', active ? icons.shrink : icons.expand);
+      caption.textContent = label;
+    } else {
+      button.textContent = label;
+    }
+  }
+}
+
 export const money = (n: number) => n.toLocaleString('ko-KR') + '전';
 export const keys = Object.keys(skins) as Skin[];
 export const tools = (sound: boolean) =>
+  fullscreenTool() +
   tool('sound', sound ? 'sound' : 'mute', sound ? '소리 끄기' : '소리 켜기') +
   tool('help', 'help', '게임 방법') +
   tool('settings', 'settings', '설정');
@@ -74,7 +95,7 @@ export function setup(mode: string) {
 }
 export function lobby(v: View, qr: string) {
   const n = v.seats.length;
-  return `<section class="lobby"><article><small>${v.mode === 'table' ? '판깔기' : '일반'} 모드 · ${n}인</small><h2>방 번호 ${v.code}</h2>
+  return `<section class="lobby"><article>${fullscreenTool()}<small>${v.mode === 'table' ? '판깔기' : '일반'} 모드 · ${n}인</small><h2>방 번호 ${v.code}</h2>
  <p>QR 또는 방 번호로 입장하세요. 방장은 이 화면을 열어 두세요.</p>
  <div class="invites"><div>${qr ? '<img width="174" alt="입장 QR 코드" src="' + qr + '">' : ''}${btn('link', '초대 링크 복사', 'wide')}</div><div>${v.seats.map((s, i) => `<div class="row"><small>${positions[side(n, i)]}</small><strong>${s?.name || '빈자리'}</strong><small>${i === v.me ? '나' : s ? (v.online[i] ? '준비' : v.host ? btn('replace:' + i, '자리 비우기') : '끊김') : 'AI 대기'}</small></div>`).join('')}</div></div>
  <p>시작 ${money(v.rules.start)} · 점당 ${money(v.rules.unit)} · 광 ${money(v.rules.sale)}</p>
@@ -142,7 +163,7 @@ export function hand(s: Game, me: number, skin: Skin) {
 }
 function result(v: View) {
   const s = v.game!;
-  return `<div class="finish"><article><small>제 ${s.round}판 · 정산</small><h2>${s.winner === -1 ? '나가리' : s.players[s.winner].name + ' 승리'}</h2>
+  return `<div class="finish"><article>${fullscreenTool()}<small>제 ${s.round}판 · 정산</small><h2>${s.winner === -1 ? '나가리' : s.players[s.winner].name + ' 승리'}</h2>
  ${s.players.map((p, i) => `<div class="row"><strong>${p.name}</strong><small>${s.seller === i ? '광팔이' : score(p.won).total + '점'}</small><b>${p.cash >= p.before ? '+' : ''}${money(p.cash - p.before)}</b>${money(p.cash)}</div>`).join('')}
  <p>${s.bill.join('<br>')}</p>${v.host ? btn('start', '다음 판', 'primary wide') : '다음 판을 기다리는 중'}${btn('leave', '종료', 'quiet wide')}</article></div>`;
 }
@@ -182,7 +203,7 @@ export function play(v: View, skin: Skin) {
   const myTurn = phone && s.turn === v.me && s.phase !== 'end';
   const direction = phone ? positions[side(v.seats.length, v.me)] : '';
   return `<section data-rev="${s.rev}" class="game ${thinking ? 'thinking' : ''} ${myTurn ? 'my-turn' : ''} players${s.players.length} ${phone ? 'phone' : table ? 'table' : 'normal'}">
- <div class="gameTop">${tool('leave', 'back', '나가기')}<span>${phone ? direction + ' 자리' : v.code || '연습'} · ${s.round}판</span><b>${phone ? (myTurn ? '내 차례 · ' : '') + me.name + ' · ' + score(me.won).total + '점 · ' + money(me.cash) : status}</b>${btn('score', '점수', 'quiet')}${tool('settings', 'settings', '설정')}</div>
+ <div class="gameTop">${tool('leave', 'back', '나가기')}<span>${phone ? direction + ' 자리' : v.code || '연습'} · ${s.round}판</span><b>${phone ? (myTurn ? '내 차례 · ' : '') + me.name + ' · ' + score(me.won).total + '점 · ' + money(me.cash) : status}</b>${btn('score', '점수', 'quiet')}${s.phase === 'end' ? '' : fullscreenTool()}${tool('settings', 'settings', '설정')}</div>
  ${
    phone
      ? ''
