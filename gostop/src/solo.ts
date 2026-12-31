@@ -76,7 +76,7 @@ export async function perform(
     for (const h of due(moment)) {
       booked.push(...strikeSound(h, pan, ms));
       if (h.cue) speakCue(h.cue, who, after, ms + 70);
-      chime(h.kind === 'ppuk' ? 'laugh' : h.kind === 'jjok' ? 'cheer' : 'wow', who, after, ms + 900);
+      chime(h.kind === 'ppuk' ? 'laugh' : h.kind === 'jjok' ? 'cheer' : 'wow', who, after, ms + 1000);
     }
   }
   function show(moment: Moment, place?: Point) {
