@@ -95,10 +95,10 @@ docker run --rm -e GOSTOP_MASTER_PASSWORD -p 3000:3000 card-gostop
 ```sh
 node --experimental-strip-types scripts/voice-lines.ts 대사폴더
 VOICE_EXTRA=scripts/voices python3 <voice-studio>/scripts/studio.py say 대사폴더/uncle.json --voice uncle --out 녹음/uncle --ext wav
-python3 scripts/pack.py voice 녹음/uncle 대사폴더/uncle.json src/voice/party/uncle.bin 40 1.3
+python3 scripts/pack.py voice 녹음/uncle 대사폴더/uncle.json src/voice/party/uncle.bin 40 1.17
 ```
 
-맨 끝의 1.3은 말의 빠르기다. 녹음 그대로는 느긋해서 목소리 높이는 두고 1.3배 빨리 담는다.
+맨 끝의 1.17은 말의 빠르기다. 녹음 그대로는 느긋하고 1.3은 급해서, 목소리 높이는 두고 1.17배로 담는다.
 
 녹음은 이미 있는 줄을 건너뛰므로, 글을 고친 줄은 그 wav를 지우고 다시 부른다.
 
