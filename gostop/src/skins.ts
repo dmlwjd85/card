@@ -1,7 +1,5 @@
 import { kind, label } from './cards';
 import back from './art/back.webp';
-import seasons from './art/seasons.webp';
-import powder from './art/powder.webp';
 
 export const skins = {
   ivory: { name: '전통 나전' },
@@ -25,18 +23,20 @@ export function faceUrl(id: number, skin: Skin) {
 }
 
 const loaded = new Map<string, HTMLImageElement>();
-export function warmDeck(skin: Skin) {
-  const urls = Array.from({ length: 48 }, (_, id) => faceUrl(id, skin));
-  for (const url of [back, seasons, powder, ...urls]) {
-    if (loaded.has(url)) continue;
-    const image = new Image();
-    image.fetchPriority = url === seasons || url === powder ? 'auto' : 'low';
-    image.onerror = () => loaded.delete(url);
-    image.src = url;
-    loaded.set(url, image);
+function image(url: string) {
+  let found = loaded.get(url);
+  if (!found) {
+    found = new Image();
+    found.fetchPriority = 'low';
+    found.onerror = () => loaded.delete(url);
+    found.src = url;
+    loaded.set(url, found);
   }
 }
-
+export function warmDeck(skin: Skin) {
+  image(back);
+  for (let id = 0; id < 48; id++) image(faceUrl(id, skin));
+}
 export function card(id: number, skin: Skin) {
   const mark = id === 40 ? '光' : kind(id) === '쌍피' ? '×2' : '';
   const seal = mark ? `<span class="seal" aria-hidden="true"><span>${mark}</span></span>` : '';

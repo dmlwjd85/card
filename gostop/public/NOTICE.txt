@@ -233,3 +233,19 @@ FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
 COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
 IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+-----------------------------------------------------------
+Sound effects, lettering and voices
+-----------------------------------------------------------
+
+Sound effects (assets/sfx-*.bin) are cut and layered from recordings released under CC0 1.0:
+- BigSoundBank by Joseph Sardin, https://bigsoundbank.com
+- Casino Audio by Kenney, https://kenney.nl
+- Sound packs by rubberduck, https://opengameart.org
+The recipe with every source number is in gostop/scripts/fx/sfx.py.
+
+Effect lettering is drawn with Yeon Sung.
+Copyright 2018 The Yeon Sung Project Authors. SIL Open Font License 1.1 (text above). The font file itself is not distributed.
+
+The four table voices (assets/uncle, sister, joker, granny *.bin) were made with Qwen3-TTS (Apache License 2.0),
+https://github.com/QwenLM/Qwen3-TTS. Each voice was designed from a written description and does not imitate a real person.

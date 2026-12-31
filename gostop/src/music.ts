@@ -24,6 +24,11 @@ export function musicSettings() {
     <a href="${theme}" download="달빛 한 판.mp3">MP3 저장</a></div></div>`;
 }
 
+// 80초 곡을 다 풀면 30MB다. 메모리가 4GB 이하인 기기에서는 절반 촘촘함으로 풀어 15MB만 쓴다.
+function studio(ctx: AudioContext): BaseAudioContext {
+  const memory = (globalThis.navigator as { deviceMemory?: number } | undefined)?.deviceMemory;
+  return memory && memory <= 4 && globalThis.OfflineAudioContext ? new OfflineAudioContext(2, 1, 24000) : ctx;
+}
 function mix() {
   if (!context || !channel) return;
   const now = context.currentTime;
@@ -48,7 +53,7 @@ function mix() {
         if (!response.ok) throw Error('배경음악을 불러올 수 없습니다.');
         return response.arrayBuffer();
       })
-      .then((bytes) => ctx.decodeAudioData(bytes))
+      .then((bytes) => studio(ctx).decodeAudioData(bytes))
       .then((decoded) => {
         buffer = decoded;
         mix();

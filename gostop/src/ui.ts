@@ -1,5 +1,5 @@
 import { personalities, styles } from './opponent';
-import { coordinates, visibleFloor } from './floor';
+import { coordinates, visibleFloor, type Place } from './floor';
 import { groups, kind, label, month, months, same, score } from './cards';
 import { moves, type Game } from './engine';
 import { positions, side, type View } from './room';
@@ -167,6 +167,10 @@ function result(v: View) {
  ${s.players.map((p, i) => `<div class="row"><strong>${p.name}</strong><small>${s.seller === i ? '광팔이' : score(p.won).total + '점'}</small><b>${p.cash >= p.before ? '+' : ''}${money(p.cash - p.before)}</b>${money(p.cash)}</div>`).join('')}
  <p>${s.bill.join('<br>')}</p>${v.host ? btn('start', '다음 판', 'primary wide') : '다음 판을 기다리는 중'}${btn('leave', '종료', 'quiet wide')}</article></div>`;
 }
+export function placeStyle(place: Place) {
+  const { x, y, midX, midY, narrowX, narrowY } = coordinates(place);
+  return `--x:${x};--y:${y};--mx:${midX};--my:${midY};--nx:${narrowX};--ny:${narrowY};z-index:${place.layer}`;
+}
 export function play(v: View, skin: Skin) {
   const s = v.game!,
     phone = v.mode === 'table' && !v.host,
@@ -183,10 +187,8 @@ export function play(v: View, skin: Skin) {
   const floor = visibleFloor(s);
   const field = Object.entries(s.places)
     .map(([id, place]) => {
-      const { x, y, midX, midY, narrowX, narrowY } = coordinates(place);
       const c = Number(id);
-      const style = `--x:${x};--y:${y};--mx:${midX};--my:${midY};--nx:${narrowX};--ny:${narrowY};z-index:${place.layer}`;
-      return `<div class="stack ${s.choices.includes(c) ? 'choice' : ''}" data-place="${c}" style="${style}">${floor.includes(c) ? card(c, skin) : ''}</div>`;
+      return `<div class="stack ${s.choices.includes(c) ? 'choice' : ''}" data-place="${c}" style="${placeStyle(place)}">${floor.includes(c) ? card(c, skin) : ''}</div>`;
     })
     .join('');
   const actor = s.players[s.turn];

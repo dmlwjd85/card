@@ -357,8 +357,7 @@ article {
 }
 dialog::backdrop,
 .finish {
-  background: #000a;
-  backdrop-filter: blur(5px);
+  background: #000c;
 }
 dialog > .tool {
   position: absolute;
@@ -473,6 +472,9 @@ b {
 }
 body:has(dialog[open]) #toast.show {
   opacity: 0;
+}
+main:has(> .game) {
+  background: #031e1a;
 }
 .game {
   height: 100dvh;
@@ -765,27 +767,6 @@ body:has(dialog[open]) #toast.show {
     radial-gradient(ellipse, #0e6048aa, #00261c99),
     url(/night.webp) 25% 48% / 400%;
 }
-.fx {
-  position: fixed;
-  pointer-events: none;
-  z-index: 5;
-  left: 0;
-  top: 0;
-}
-.ring {
-  border: 2px solid #fff2ae;
-  width: 100px;
-  height: 100px;
-  translate: -50% -50%;
-  border-radius: 50%;
-  box-shadow: 0 0 26px #ffe282;
-}
-.spark {
-  width: 5px;
-  height: 10px;
-  box-shadow: 0 0 8px #ffce66;
-  border-radius: 50%;
-}
 @media (orientation: portrait) {
   .hero {
     flex-direction: column;
@@ -1022,30 +1003,6 @@ output {
     border-radius: 4px;
   }
 }
-.stamp {
-  font:
-    clamp(45px, 10vh, 120px)/0.9 'East Sea Dokdo',
-    serif;
-  color: #ffda79;
-  text-shadow: 0 3px 3px #591f12;
-  translate: -50% -50%;
-  rotate: -8deg;
-  padding: 0.1em 0.28em 0.21em;
-  border: 5px double #ffda79;
-  background: #a91a10f2;
-  box-shadow: 0 5px 15px #0007;
-  border-radius: 11px;
-  white-space: nowrap;
-}
-.coin {
-  border-radius: 50%;
-  color: #743608;
-  box-shadow: 0 0 20px #fe8;
-  background: radial-gradient(#ffe398, #cd8520);
-  border: 3px double #fff7a7;
-  padding: 4px;
-  font: bold 20px/1 serif;
-}
 :is(.pearl, .ivory):after {
   background: none;
   box-shadow: inset 0 0 0 1px #e8ba64a1;
@@ -1135,7 +1092,20 @@ output {
   left: 0;
   aspect-ratio: 5/8;
   perspective: 600px;
-  filter: drop-shadow(0 5px 4px #0006);
+  will-change: transform;
+}
+.solo-piece .shade,
+.solo-piece .glow {
+  position: absolute;
+  inset: 2%;
+  border-radius: 6%/4%;
+  background: #0007;
+  box-shadow: 0 0 16px 9px #0007;
+}
+.solo-piece .glow {
+  background: none;
+  opacity: 0;
+  box-shadow: 0 0 34px 13px var(--glow);
 }
 .solo-piece .card,
 .solo-piece .reverse {
@@ -1251,9 +1221,11 @@ dialog:has(.album) {
     filter 0.18s;
 }
 .opponent select,
+.speech {
+  flex-wrap: wrap;
+}
 .speech select {
-  flex: 1.6;
-  min-width: 0;
+  flex: 1 0 100%;
   color: var(--gold);
   background: #071d17;
   border: var(--edge);
@@ -1271,20 +1243,92 @@ dialog:has(.album) {
   margin-top: 8px;
 }
 .saying {
+  --ink: #3b1a06;
+  --line: #d99b3c;
   position: fixed;
   left: 50%;
   top: clamp(43px, 6.6vh, 64px);
   transform: translateX(-50%);
   pointer-events: none;
   z-index: 12;
-  border: 1px solid #f2cf8385;
-  border-radius: 22px;
-  color: #ffe7ab;
-  background: #001e1af2;
-  box-shadow: 0 4px 16px #00161077;
-  padding: 0.24em 1em 0.34em;
-  font: 700 clamp(14px, 2.1vh, 24px) var(--serif);
+  border: 2.5px solid var(--line);
+  border-radius: 1.1em;
+  color: var(--ink);
+  background: #fff8e4;
+  box-shadow:
+    0 3px 0 var(--line),
+    0 7px 16px #00100c8c;
+  padding: 0.3em 0.9em 0.36em;
+  font: 700 clamp(15px, 2.7vmin, 27px)/1.25 var(--serif);
   white-space: nowrap;
+  max-width: calc(100vw - 12px);
+}
+.saying.by-uncle {
+  --ink: #611505;
+  --line: #e0522a;
+}
+.saying.by-sister {
+  --ink: #6d0c3c;
+  --line: #ec6a9c;
+}
+.saying.by-joker {
+  --ink: #0b3560;
+  --line: #3f9be0;
+}
+.saying.by-granny {
+  --ink: #3b1c66;
+  --line: #9a6fdc;
+}
+.saying.beside::after {
+  content: '';
+  position: absolute;
+  width: 0.62em;
+  height: 0.62em;
+  background: #fff8e4;
+  border: solid var(--line);
+  border-width: 0 2.5px 2.5px 0;
+  rotate: 45deg;
+}
+.saying[data-tail='down']::after {
+  left: calc(50% - 0.3em);
+  bottom: -0.42em;
+}
+.saying[data-tail='up']::after {
+  left: calc(50% - 0.3em);
+  top: -0.42em;
+  rotate: 225deg;
+}
+.saying[data-tail='left']::after {
+  left: -0.42em;
+  top: calc(50% - 0.3em);
+  rotate: 135deg;
+}
+.saying[data-tail='right']::after {
+  right: -0.42em;
+  top: calc(50% - 0.3em);
+  rotate: 315deg;
+}
+.stage {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  pointer-events: none;
+  z-index: 10;
+}
+.stage[hidden] {
+  display: none;
+}
+.word {
+  position: fixed;
+  z-index: 11;
+  height: auto;
+  pointer-events: none;
+  will-change: transform, opacity;
 }
 dialog .saying {
   top: auto;
@@ -1368,16 +1412,31 @@ dialog[open] {
     z-index: 2;
   }
 }
-@keyframes cue {
-  0% {
-    box-shadow: 0 0 0 0 #fcd4779c;
-  }
-  100% {
-    box-shadow: 0 0 0 10px #fcd47700;
-  }
-}
-.turn .name {
+/* 차례 표시: 빛나는 테두리를 따로 얹고 투명도만 움직인다. 그림자 크기를 움직이면 쉬는 동안에도 계속 새로 칠한다. */
+.turn .name::after {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow:
+    0 0 0 3px #ffe08c,
+    0 0 20px 4px #ffca49;
+  opacity: 0;
   animation: cue 0.8s ease-out;
+}
+.name {
+  position: relative;
+}
+@keyframes cue {
+  from {
+    opacity: 1;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.08, 1.4);
+  }
 }
 .bar button {
   animation: unfold 0.21s ease-out backwards;
@@ -1398,15 +1457,6 @@ dialog[open] {
   pointer-events: none;
 }
 
-@media (min-width: 680px) {
-  body:has(> .saying) .gameTop b {
-    visibility: hidden;
-  }
-  body > .saying {
-    top: clamp(20px, 3vh, 28px);
-    transform: translate(-50%, -50%);
-  }
-}
 @media (max-width: 440px) {
   dialog .pair button {
     font-size: 13px;
@@ -1470,19 +1520,15 @@ dialog[open] {
   text-align: right;
   margin: -3px 0 14px;
 }
-.thinking .turn .name {
-  animation:
-    cue 0.7s ease-out,
-    ponder 1.65s ease-in-out infinite alternate;
+.thinking .turn .name::after {
+  animation: ponder 0.82s ease-in-out infinite alternate;
 }
 @keyframes ponder {
   from {
-    box-shadow: 0 0 5px #ffc64170;
+    opacity: 0.1;
   }
   to {
-    box-shadow:
-      0 0 21px #ffca49bf,
-      inset 0 0 10px #fff3bc;
+    opacity: 0.85;
   }
 }
 .gameTop b {
@@ -1577,15 +1623,6 @@ dialog[open] {
   filter: brightness(1.16);
 }
 
-.season {
-  aspect-ratio: 1;
-  background: url('./art/seasons.webp') no-repeat;
-  background-size: 400% 310%;
-  translate: -50% -50%;
-  mix-blend-mode: screen;
-  mask-image: radial-gradient(ellipse, transparent 25%, black 44%, black 67%, transparent 72%);
-  will-change: transform, opacity;
-}
 .effect-options {
   flex-wrap: wrap;
 }
@@ -1625,13 +1662,6 @@ dialog[open] {
 .ivory {
   background: #fffbef;
   border-radius: 7% / 4%;
-}
-.powder {
-  aspect-ratio: 1;
-  translate: -50% -50%;
-  background: center/contain no-repeat url('./art/powder.webp');
-  mix-blend-mode: screen;
-  will-change: transform, opacity;
 }
 .switch button {
   padding-inline: clamp(7px, 1.2vw, 17px);

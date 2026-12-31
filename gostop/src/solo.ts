@@ -1,10 +1,13 @@
-import { speakCard } from './voice';
+import { chime, speakCard, speakCue } from './voice';
 import { month } from './cards';
 import type { Game } from './engine';
-import { bloom, cardEffect, dust, burst, hit, cardHit, rustle, type Effect } from './fx';
+import { bloom, cardEffect, cardHit, clack, hit, sceneOf, strike, strikeSound, type Effect } from './fx';
 import { card, type Skin } from './skins';
-
+import { sfx } from './sound';
+import { acts } from './stage';
+import { holdAt, roll, type Moment } from './events';
 import { tempo, type Steps } from './turn';
+import { placeStyle } from './ui';
 export { sequence } from './turn';
 
 type Point = { x: number; y: number; w: number; angle?: number };
@@ -21,30 +24,41 @@ const frame = (p: Point, w: number, angle = p.angle ?? 0, scale = 1) => ({
 function move(el: HTMLElement, frames: Keyframe[], duration: number, delay = 0) {
   return el.animate(frames, { duration, delay, fill: 'both', easing: 'linear' }).finished;
 }
+const rest = (ms: number, signal: AbortSignal) =>
+  ms > 0 && !signal.aborted
+    ? new Promise<void>((done) => {
+        const id = window.setTimeout(done, ms);
+        signal.addEventListener('abort', () => (clearTimeout(id), done()), { once: true });
+      })
+    : undefined;
 const locate = (root: Element, c: number) => root.querySelector<HTMLElement>('[data-id="' + c + '"]');
 
 // 두 번째 판은 도착 좌표만 측정한다. 움직임이 끝날 때까지 첫 판의 차례·점수·패를 유지한다.
 export async function perform(
   root: HTMLElement,
-  finalHTML: string,
+  // 다음 판의 글. 패가 날아가는 동안 만들어 누른 직후를 가볍게 한다.
+  finalHTML: () => string,
   before: Game,
+  after: Game,
   steps: Steps,
   skin: Skin,
   effect: Effect,
-  mine: boolean,
+  // 내가 방금 누른 패면 소리와 말은 누르는 순간 이미 나갔다.
+  { mine, spoken }: { mine: boolean; spoken: boolean },
   signal: AbortSignal,
   wait: Promise<void>,
 ) {
-  const { thrown, draw, won } = steps;
-  const end = document.createElement('div');
-  end.className = 'solo-layout';
-  end.innerHTML = finalHTML;
+  const { thrown, draw, won, events } = steps;
+  const who = before.turn;
   const layer = document.createElement('div');
   layer.className = 'solo-layer';
   layer.setAttribute('aria-hidden', 'true');
-  end.inert = true;
-  root.append(end, layer);
-  const cancel = () => layer.getAnimations({ subtree: true }).forEach((a) => a.finish());
+  root.append(layer);
+  const booked: ({ stop: (fade?: number) => void } | undefined)[] = [];
+  const cancel = () => {
+    layer.getAnimations({ subtree: true }).forEach((a) => a.finish());
+    booked.forEach((b) => b?.stop());
+  };
   signal.addEventListener('abort', cancel, { once: true });
   const board = root.querySelector<HTMLElement>('.game')!;
   const pile = board.querySelector<HTMLElement>('.pile')!;
@@ -53,10 +67,35 @@ export async function perform(
   const focus = document.createElement('div');
   focus.className = 'flight-focus';
   layer.append(focus);
-  const actor = center(board.querySelector('.turn .name')!);
+  const plate = board.querySelector('.turn .name')!;
+  const actor = center(plate);
+  const seat = Number(plate.closest('.seat')!.className.match(/seat(\d)/)![1]);
+  const due = (moment: Moment) => events.filter((h) => h.moment === moment);
+  // 큰일의 소리와 외침을 닿는 때에 맞춰 건다. 외침 뒤에는 옆 사람이 거든다.
+  function book(moment: Moment, ms: number) {
+    for (const h of due(moment)) {
+      booked.push(...strikeSound(h, pan, ms));
+      if (h.cue) speakCue(h.cue, who, after, ms + 70);
+      chime(h.kind === 'ppuk' ? 'laugh' : h.kind === 'jjok' ? 'cheer' : 'wow', who, after, ms + 1150);
+    }
+  }
+  function show(moment: Moment, place?: Point) {
+    for (const h of due(moment)) strike(h, sceneOf(board, seat, place), effect);
+  }
   const coordinates = new Map<number, Point>();
-  for (const el of end.querySelectorAll<HTMLElement>('.won .card,.hand .card'))
-    coordinates.set(Number(el.dataset.id), center(el));
+  let end: HTMLElement | undefined;
+  // 도착 자리를 재려고 보이지 않게 펼치는 다음 판. 무거워서 던진 패가 공중에 있을 때 만든다.
+  function unfold() {
+    if (end) return end;
+    end = document.createElement('div');
+    end.className = 'solo-layout';
+    end.innerHTML = finalHTML();
+    end.setAttribute('aria-hidden', 'true');
+    root.append(end);
+    for (const el of end.querySelectorAll<HTMLElement>('.won .card,.hand .card'))
+      coordinates.set(Number(el.dataset.id), center(el));
+    return end;
+  }
   const pan = Math.max(-0.8, Math.min(0.8, ((actor.x - deck.x) / innerWidth) * 2));
   const pieces = new Map<number, { el: HTMLElement; point: Point }>();
   function piece(c: number, point: Point, back = false) {
@@ -64,6 +103,7 @@ export async function perform(
     el.className = 'solo-piece';
     el.style.width = w * rasterScale + 'px';
     el.innerHTML =
+      '<i class="shade"></i>' +
       card(c, skin) +
       (back ? '<div class="pile reverse" style="--depth:1px;--w:' + w * rasterScale + 'px"></div>' : '');
     layer.append(el);
@@ -72,12 +112,24 @@ export async function perform(
     pieces.set(c, { el, point });
     return el;
   }
+  // 바닥 자리는 빈 칸 하나만 놓아 보고 잰다.
+  const spots = new Map<number, Point>();
   function landing(c: number) {
-    return center(end.querySelector('[data-place="' + c + '"]')!);
+    let spot = spots.get(c);
+    if (!spot) {
+      const mark = document.createElement('div');
+      mark.className = 'stack';
+      mark.style.cssText = placeStyle(after.places[c]);
+      board.querySelector('.floor')!.append(mark);
+      spot = center(mark);
+      mark.remove();
+      spots.set(c, spot);
+    }
+    return spot;
   }
   function align() {
     const moves: Promise<Animation>[] = [];
-    for (const target of end.querySelectorAll<HTMLElement>('.won .card, .hand .card')) {
+    for (const target of unfold().querySelectorAll<HTMLElement>('.won .card, .hand .card')) {
       const id = Number(target.dataset.id);
       if (won.includes(id)) continue;
       const placed = pieces.get(id);
@@ -116,23 +168,31 @@ export async function perform(
       duration,
       delay,
     );
-    bloom(id, peak.x, peak.y, peak.w, duration, delay, signal);
+    bloom(id, peak.x, peak.y, peak.w, duration, delay);
   }
   function impact(id: number, at: Point, matched: boolean) {
-    cardHit(id, (at.x - deck.x) / innerWidth, matched);
-    if (effect !== 'calm') dust(at.x, at.y, at.w, matched);
+    clack(effect, id, at.x, at.y, at.w, matched);
     if (matched) {
-      burst(effect, at.x, at.y, 0, false, id);
       if (mine) navigator.vibrate?.([21, 32, 11]);
       if (effect !== 'calm') {
         const under = before.floor.find((f) => month(f) === month(id));
         const tile = under == null ? undefined : locate(board, under);
-        tile?.animate(
-          [{ scale: 1 }, { scale: 0.96, filter: 'brightness(1.45)', offset: 0.24 }, { scale: 1 }],
-          { duration: 164 },
-        );
+        tile?.animate([{ scale: 1 }, { scale: 0.93, offset: 0.24 }, { scale: 1 }], { duration: 164 });
       }
     } else if (mine) navigator.vibrate?.(9);
+  }
+  // 그림자는 흐린 그림을 옮기기만 한다. filter를 움직이면 매 장면 새로 칠해야 해서 느린 기기가 버벅인다.
+  function lift(el: HTMLElement, high: number, duration: number, delay = 0) {
+    void move(
+      el.querySelector<HTMLElement>('.shade')!,
+      [
+        { transform: 'translate(0,2%)', opacity: 1 },
+        { transform: `translate(0,${high}%) scale(1.03)`, opacity: 0.7, offset: 0.46 },
+        { transform: 'translate(0,1%)', opacity: 1 },
+      ],
+      duration,
+      delay,
+    );
   }
   try {
     const bar = board.querySelector<HTMLElement>('.bar') ?? board.querySelector<HTMLElement>('.gameTop b')!;
@@ -141,9 +201,18 @@ export async function perform(
     if (ai) board.querySelector('.gameTop b')!.textContent = before.players[before.turn].name + ' · 차례';
     if (thrown.length) {
       layer.dataset.stage = 'throw';
-      speakCard(thrown[0]);
-      rustle();
+      const launch = ai ? tempo.botThrow : tempo.throw;
+      const blast = due('throw').length > 0;
+      if (!spoken) {
+        sfx('throw', { pan });
+        if (!blast) speakCard(thrown[0], who);
+      }
+      const pairs = before.floor.some((f) => month(f) === month(thrown[0]));
+      if (!blast) booked.push(...cardHit(thrown[0], pan, pairs, launch + 14));
+      book('throw', launch + 14);
+      if (blast && effect !== 'calm') acts.bombDrop(sceneOf(board, seat, landing(thrown[0])), launch);
       bar.textContent = before.players[before.turn].name + ' · ' + month(thrown[0]) + '월';
+      window.setTimeout(() => !signal.aborted && unfold(), 60);
       await Promise.all(
         thrown.map(async (c, i) => {
           const at = landing(c);
@@ -176,16 +245,7 @@ export async function perform(
           );
           if (thrown.length > 1) peak.x += (i - (thrown.length - 1) / 2) * peak.w * 0.56;
           shine(c, el, peak, delay + duration * 0.19, duration * 0.85, i === Math.floor(thrown.length / 2));
-          void move(
-            el,
-            [
-              { filter: 'drop-shadow(0 3px 3px #0006)' },
-              { filter: 'drop-shadow(0 19px 11px #0007)', offset: 0.46 },
-              { filter: 'drop-shadow(0 1px 1px #0005)' },
-            ],
-            duration,
-            delay,
-          );
+          lift(el, 13, duration, delay);
           await move(
             el,
             [
@@ -201,8 +261,9 @@ export async function perform(
           const matched = before.floor.some((f) => month(f) === month(c));
           if (!i) {
             layer.dataset.stage = 'impact';
-            impact(c, at, matched);
-          } else cardHit(c, pan);
+            if (blast) show('throw', at);
+            else impact(c, at, matched);
+          } else hit(pan);
           await move(
             el,
             [frame(at, w, spin * 2, 0.91), frame(at, w, -spin * 1.6, 1.075), frame(at, w)],
@@ -210,12 +271,18 @@ export async function perform(
           );
         }),
       );
+      await rest(holdAt(events, 'throw'), signal);
     }
     if (signal.aborted) return;
     if (draw >= 0) {
       layer.dataset.stage = 'flip';
-      rustle(0, 0.74);
-      rustle(tempo.flip * 0.00069, 1.3);
+      if (!end) window.setTimeout(() => !signal.aborted && unfold(), 90);
+      const lands = tempo.flip + tempo.reveal + 14;
+      const alone = !thrown.length && !before.played.length;
+      booked.push(sfx('flip', { rate: 0.9 }), sfx('flip', { at: tempo.flip * 0.74, rate: 1.2 }));
+      booked.push(...cardHit(draw, pan * 0.5, won.includes(draw), lands));
+      if (alone && !due('draw').length) speakCard(draw, who, lands - 120);
+      book('draw', lands);
       bar.textContent = '더미 뒤집기';
       const at = landing(draw);
       const el = piece(draw, at, true);
@@ -239,15 +306,8 @@ export async function perform(
       shine(draw, el, up, tempo.flip * 0.79, tempo.flip * 0.21 + tempo.reveal * 0.98);
       void move(back, tilt(0), tempo.flip);
       void move(face, tilt(-180), tempo.flip);
-      void move(
-        el,
-        [
-          { filter: 'drop-shadow(0 2px 1px #0007)' },
-          { filter: 'drop-shadow(5px 16px 8px #000b)', offset: 0.41 },
-          { filter: 'drop-shadow(0 23px 12px #0009)' },
-        ],
-        tempo.flip,
-      );
+      const shade = el.querySelector<HTMLElement>('.shade')!;
+      void move(shade, [{ transform: 'translate(0,2%)' }, { transform: 'translate(3%,15%) scale(1.04)' }], tempo.flip);
       await move(
         el,
         [
@@ -265,14 +325,7 @@ export async function perform(
       );
       if (signal.aborted) return;
       layer.dataset.stage = 'reveal';
-      void move(
-        el,
-        [
-          { filter: 'drop-shadow(0 23px 12px #0009)', offset: 0.46 },
-          { filter: 'drop-shadow(0 2px 1px #0006)' },
-        ],
-        tempo.reveal,
-      );
+      void move(shade, [{ transform: 'translate(3%,15%) scale(1.04)' }, { transform: 'translate(0,1%)' }], tempo.reveal);
       await move(
         el,
         [
@@ -283,14 +336,22 @@ export async function perform(
         tempo.reveal,
       );
       if (signal.aborted) return;
-      if (!thrown.length && !before.played.length) speakCard(draw);
       impact(draw, at, won.includes(draw));
+      show('draw', at);
       await move(el, [frame(at, w, 2, 0.93), frame(at, w, 0, 1.07), frame(at, w)], tempo.bounce);
+      await rest(holdAt(events, 'draw'), signal);
     }
     if (signal.aborted) return;
     if (won.length) {
       layer.dataset.stage = 'gather';
-      rustle();
+      unfold();
+      const first = pieces.get(won[0])?.point;
+      book('gather', 0);
+      show('gather', first);
+      await rest(holdAt(events, 'gather'), signal);
+      if (signal.aborted) return;
+      sfx('gather', { pan });
+      if (!events.length && won.length > 1 && !roll(after, 3, 4)) chime('cheer', who, after, 60);
       bar.textContent = before.players[before.turn].name + ' · ' + won.length + '장 획득';
       for (const { el } of pieces.values()) el.classList.remove('lit');
       const bundle = { x: deck.x * 0.5 + actor.x * 0.5, y: deck.y * 0.5 + actor.y * 0.5, w: w * 0.94 };
@@ -301,14 +362,13 @@ export async function perform(
         const el = pieces.get(c)?.el ?? piece(c, from);
         if (effect !== 'calm') {
           const tint = cardEffect(c).tint;
-          const face = el.querySelector<HTMLElement>('.card')!;
+          const glow = document.createElement('i');
+          glow.className = 'glow';
+          glow.style.setProperty('--glow', tint);
+          el.prepend(glow);
           void move(
-            face,
-            [
-              { boxShadow: '0 0 0 transparent' },
-              { boxShadow: '0 0 20px 6px ' + tint, offset: 0.48 },
-              { boxShadow: '0 0 0 transparent' },
-            ],
+            glow,
+            [{ opacity: 0 }, { opacity: 1, offset: 0.48 }, { opacity: 0 }],
             tempo.gather + tempo.sort,
             i * tempo.fan,
           );
@@ -337,9 +397,9 @@ export async function perform(
         ),
       );
       if (signal.aborted) return;
-      hit(pan, false);
-      rustle(0.1);
+      sfx('slap', { pan, gain: 0.5, rate: 1.12 });
       layer.dataset.stage = 'sort';
+      book('sort', tempo.sort);
       const aligning = align();
       await Promise.all(
         collected.map(({ el, mid, angle, to }, i) =>
@@ -352,12 +412,14 @@ export async function perform(
         ),
       );
       await aligning;
+      show('sort');
+      await rest(holdAt(events, 'sort'), signal);
     } else await align();
     await wait;
-    return end.firstElementChild ?? undefined;
+    return unfold().firstElementChild ?? undefined;
   } finally {
     signal.removeEventListener('abort', cancel);
     layer.remove();
-    end.remove();
+    end?.remove();
   }
 }

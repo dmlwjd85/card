@@ -2,7 +2,22 @@ import { isFullscreen, toggleFullscreen } from './fullscreen';
 import { timing } from './turn';
 import { toggleMusicPreview, gameMusic, musicSettings, musicVolume, endMusicPreview } from './music';
 import { reaction } from './reactions';
-import { warmVoice, speakReaction, lineSettings, setRegion, toggleLines, speakCard, stopLine } from './voice';
+import {
+  chime,
+  lineSettings,
+  previewCard,
+  readyCards,
+  seatPlates,
+  seatVoices,
+  setRegion,
+  speakCard,
+  speakCue,
+  speakReaction,
+  stopLine,
+  stopPreview,
+  toggleLines,
+  warmVoice,
+} from './voice';
 import { thinkTime, styles, personalities } from './opponent';
 import { perform, sequence } from './solo';
 import '@fontsource/gowun-batang/700.css';
@@ -11,8 +26,10 @@ import './style.css';
 import QRCode from 'qrcode';
 import { clearTicket, makeTicket, readTicket, saveTicket } from '../../shared/resume-kit';
 import { score, month } from './cards';
-import { act } from './engine';
-import { bloom, burst, effects, hit, cardHit, transition, unlock, type Effect } from './fx';
+import { act, type Game } from './engine';
+import { bloom, cardHit, effects, finale, hit, readyWords, sampleEffect, type Effect } from './fx';
+import { sfx, unlock } from './sound';
+import { clearStage, warmStage } from './stage';
 import {
   automate,
   create,
@@ -78,7 +95,32 @@ function syncFullscreen() {
 document.addEventListener('fullscreenchange', syncFullscreen);
 document.addEventListener('webkitfullscreenchange', syncFullscreen);
 
+// 판을 통째로 갈지 않고 칸 안만 바꾼다. 넓은 판 바탕을 차례마다 새로 칠하지 않아도 된다.
+function swap(next: Element) {
+  const now = app.firstElementChild;
+  const shape = (el: Element) => Array.from(el.children, (c) => c.className.split(' ')[0]).filter((c) => c !== 'finish');
+  if (!now?.matches('.game') || !next.matches('.game') || String(shape(now)) !== String(shape(next))) {
+    app.replaceChildren(next);
+    return;
+  }
+  while (now.nextElementSibling) now.nextElementSibling.remove();
+  now.className = next.className;
+  now.setAttribute('data-rev', next.getAttribute('data-rev')!);
+  now.querySelector(':scope > .finish')?.remove();
+  const parts = Array.from(next.children);
+  parts.forEach((part, i) => {
+    if (part.matches('.finish')) now.append(part);
+    else now.children[i].replaceChildren(...part.childNodes);
+  });
+}
 function render() {
+  if (state?.game && app.firstElementChild?.matches('.game')) {
+    const next = document.createElement('div');
+    next.innerHTML = play(state, skin);
+    swap(next.firstElementChild!);
+    syncFullscreen();
+    return;
+  }
   const ticket = readTicket(localStorage, 'gostop');
   app.innerHTML = state
     ? state.game
@@ -110,10 +152,24 @@ function launch(el: HTMLElement, phone: boolean) {
       ];
   return el.animate(frames, { duration: 225, fill: 'forwards', easing: 'cubic-bezier(.22,.56,.42,1)' });
 }
+// 손을 뗀 바로 그때 소리와 말이 나가야 빠르게 느껴진다. 판정과 화면 준비는 그다음이다.
+let spokenRev = -1;
+function feel(value: string, rev: number) {
+  const phone = state?.mode === 'table';
+  if (!value.startsWith('play')) {
+    if (value.startsWith('pick')) sfx('pick', { gain: 1.4 });
+    return;
+  }
+  sfx('throw');
+  if (phone) return;
+  speakCard(Number(value.slice(4)), state!.me);
+  spokenRev = rev;
+}
 function sendMove(value: string, rev: number) {
   sending = true;
   // 먼저 전송한다. 화면 효과, 이미지 디코딩이나 소리 준비가 끝날 때까지 기다리지 않는다.
   send('act', { move: value, rev });
+  feel(value, rev);
   app.dataset.sending = 'true';
   const el = app.querySelector<HTMLElement>('[data-cmd="move:' + value + '"]');
   if (el) {
@@ -131,10 +187,18 @@ function sendMove(value: string, rev: number) {
   }, 2500);
 }
 
+// 패가 움직이는 동안 손을 막는다. inert를 켜고 끄면 판 전체의 모양을 다시 계산하느라 느리고,
+// 흔들리는 판에서는 풀어도 눌리지 않는 채로 남는 크롬이 있어 직접 막는다.
+let locked = false;
+function lock(on: boolean) {
+  locked = on;
+  app.ariaBusy = String(on);
+}
+const blocked = (e: Event) => locked && app.contains(e.target as Element);
 function clearMotion() {
   motion?.control.abort();
   motion = undefined;
-  app.inert = false;
+  lock(false);
 }
 function releaseMove(accepted = false) {
   clearTimeout(syncTimer);
@@ -184,8 +248,10 @@ async function present(v: View) {
   if (!steps) receive(v);
   const current = { view: v, control: new AbortController() };
   motion = current;
-  app.inert = true;
+  lock(true);
   clearTimeout(timer);
+  clearTimeout(nudge);
+  if (steps) readyWords(steps.events, skin);
   const wait = new Promise<void>((done) => window.setTimeout(done, delay));
   if (phone && steps && before) {
     const bar = app.querySelector('.bar');
@@ -212,8 +278,6 @@ async function present(v: View) {
           Math.max(rect.width, rect.y + rect.height * 0.36),
           rect.width,
           360,
-          0,
-          current.control.signal,
         );
       }
       if (held && sentCard !== held) launch(held, true);
@@ -224,12 +288,13 @@ async function present(v: View) {
     if (steps && before && !phone)
       nextBoard = await perform(
         app,
-        play(v, skin),
+        () => play(v, skin),
         before,
+        after!,
         steps,
         skin,
         effect,
-        v.me === before.turn,
+        { mine: v.me === before.turn, spoken: v.me === before.turn && spokenRev === before.rev },
         current.control.signal,
         wait,
       );
@@ -239,13 +304,14 @@ async function present(v: View) {
   await wait;
   if (motion !== current) return;
   motion = undefined;
-  app.inert = false;
+  lock(false);
   if (steps || current.view !== v) receive(current.view, !!steps, current.view === v ? nextBoard : undefined);
   if (phone && after && after.turn === v.me && after.phase !== 'end') navigator.vibrate?.([18, 42, 18]);
 }
 function receive(v: View, animated = false, nextBoard?: Element) {
   const old = state?.game;
   state = v;
+  if (!v.game && (v.mode === 'normal' || v.host)) warmVoice();
   gameMusic(!!v.game && (v.mode === 'normal' || v.host));
   if (v.code) {
     const url = base + '?room=' + v.code;
@@ -291,14 +357,20 @@ function receive(v: View, animated = false, nextBoard?: Element) {
   app.dataset.online = String(v.online);
   // 도착 좌표를 잰 DOM을 그대로 사용해 원화와 손패를 두 번 만들지 않는다.
   if (nextBoard) {
-    app.replaceChildren(nextBoard);
+    swap(nextBoard);
     syncFullscreen();
   } else render();
+  let show = 0;
   if (v.game && (!old || old.round !== v.game.round)) {
-    if (v.mode === 'normal' || v.host) warmVoice();
-    hit(-0.6);
-    hit(0, false, 0.09);
-    hit(0.6, false, 0.18);
+    if (v.mode === 'normal' || v.host) {
+      // 방 번호로 자리마다 누구 목소리인지 정한다. 혼자 연습은 판을 열 때마다 바뀐다.
+      if (!old) seatVoices(v.code ? Number(v.code) : practiceSeed, v.seats.length);
+      seatPlates((seat) => state && app.querySelector('.seat' + angle(state, seat) + ' .name'));
+      warmVoice();
+      warmStage();
+      speakCue('deal', v.game.turn, v.game, 350);
+    }
+    sfx('deal');
     const deck = app.querySelector('.pile')?.getBoundingClientRect();
     const deal = Array.from(app.querySelectorAll<HTMLElement>('.held,.stack .card'));
     const rects = deal.map((el) => el.getBoundingClientRect());
@@ -350,18 +422,52 @@ function receive(v: View, animated = false, nextBoard?: Element) {
         }
       });
     }
-    if (v.game.rev !== old.rev && v.game.notes.length) notify(v.game.notes.join(' · '));
-    if (v.mode === 'normal' || v.host) {
-      transition(old, v.game, effect, angle(v, old.turn));
-      speakReaction(reaction(old, v.game));
-    }
+    const notes = v.game.rev !== old.rev ? v.game.notes : [];
+    // 글자 그림이 뜨는 화면에서는 같은 말을 알림으로 또 띄우지 않는다.
+    if (notes.length && (effect === 'calm' || !(v.mode === 'normal' || v.host))) notify(notes.join(' · '));
+    if (v.mode === 'normal' || v.host) show = ending(old, v);
   }
+  if (v.game && (v.mode === 'normal' || v.host)) wakeTurn(v);
   if (practice && v.game && v.game.phase !== 'end' && v.game.players[v.game.turn].bot) {
     clearTimeout(timer);
     timer = window.setTimeout(() => {
       if (practice && automate(practice)) void presentPractice();
-    }, thinkTime(practice.game!));
+    }, Math.max(show + 450, thinkTime(practice.game!)));
   }
+}
+let practiceSeed = 0;
+let nudge = 0;
+// 족보·고·스톱을 보여 주고 외친다. 보여 주는 데 걸리는 시간을 돌려준다.
+function ending(old: Game, v: View) {
+  const game = v.game!;
+  if (game.rev !== old.rev + 1 || game.round !== old.round) return 0;
+  const angles = v.seats.map((_, i) => angle(v, i));
+  const { list, ms } = finale(old, game, effect, angles, skin);
+  for (const h of list) if (h.cue) speakCue(h.cue, h.kind === 'nagari' ? game.lead : old.turn, game, h.at + 90);
+  const last = list.at(-1);
+  if (list.some((h) => h.kind === 'stop')) chime('lose', game.winner, game, ms + 700);
+  else if (last?.kind === 'go') chime('dare', old.turn, game, last.at + 1400);
+  else if (last?.kind === 'set') chime('wow', old.turn, game, last.at + 1500);
+  speakReaction(reaction(old, game), old.turn);
+  const result = app.querySelector<HTMLElement>('.finish');
+  if (result) result.style.animationDelay = Math.max(850, ms + 250) + 'ms';
+  return ms;
+}
+// 내 차례가 되면 손패의 말을 미리 풀어 두고, 오래 고민하면 옆 사람이 재촉한다.
+function wakeTurn(v: View) {
+  const game = v.game!;
+  clearTimeout(nudge);
+  if (game.phase === 'end') return;
+  if (game.players[v.me]?.hand.length) readyCards(v.me, game.players[v.me].hand);
+  if (game.players[game.turn].bot) return;
+  const wait = (again: number) => {
+    nudge = window.setTimeout(() => {
+      if (motion || state?.game?.rev !== game.rev) return;
+      chime('hurry', game.turn, game, 0, 11 + again);
+      if (!again) wait(1);
+    }, again ? 16000 : 10000);
+  };
+  wait(0);
 }
 function reset(clear = true) {
   clearMotion();
@@ -370,6 +476,8 @@ function reset(clear = true) {
   dropLift();
   gameMusic(false);
   stopLine();
+  clearStage();
+  clearTimeout(nudge);
   clearTimeout(timer);
   clearTimeout(retry);
   socket?.close();
@@ -478,6 +586,7 @@ async function send(type: string, extra: Record<string, unknown> = {}) {
   };
 }
 function settings() {
+  warmStage();
   if (state?.game && (state.mode === 'normal' || state.host)) warmVoice();
   const disconnected = state?.seats
     .map((s, i) => (s && !state!.online[i] ? btn('replace:' + i, s.name + ' · AI 교체', 'wide') : ''))
@@ -506,7 +615,7 @@ function handle(cmd: string) {
         if (rect) bloom(sample, rect.x + rect.width / 2, rect.y + rect.height / 2, rect.width, 850);
       }
       cardHit(sample);
-      speakCard(sample, true);
+      previewCard(key === 'listen' ? Math.floor(Math.random() * 48) : sample);
       break;
     }
     case 'lines':
@@ -527,6 +636,8 @@ function handle(cmd: string) {
     case 'solo':
       if (useCloud && key !== 'solo') void import('./online').then((m) => m.connect()).catch(() => {});
       modal(setup(key));
+      // 사람 수를 고르는 동안 목소리를 받아 두면 첫 패부터 말이 나온다.
+      warmVoice();
       break;
     case 'join':
       if (useCloud) void import('./online').then((m) => m.connect()).catch(() => {});
@@ -559,10 +670,21 @@ function handle(cmd: string) {
       } else send('start');
       break;
     case 'move':
-      if (sending || app.inert || !state?.game || (socket && socket.readyState !== WebSocket.OPEN)) return;
+      if (sending || locked || !state?.game || (socket && socket.readyState !== WebSocket.OPEN)) return;
       navigator.vibrate?.(16);
       if (practice) {
-        if (!app.inert && act(practice.game!, 0, state.game.rev, value)) void presentPractice();
+        const { rev } = state.game;
+        feel(value, rev);
+        const el = app.querySelector<HTMLElement>('[data-cmd="move:' + value + '"]');
+        if (el?.matches('.held') && value.startsWith('play')) outgoing = launch(el, false);
+        sending = true;
+        // 손패가 먼저 날아오르게 한 장면을 내준 다음 판정하고 새 판을 짠다.
+        requestAnimationFrame(() =>
+          setTimeout(() => {
+            sending = false;
+            if (practice && !locked && act(practice.game!, 0, rev, value)) void presentPractice();
+          }),
+        );
       } else {
         sendMove(value, state.game.rev);
       }
@@ -610,7 +732,7 @@ function handle(cmd: string) {
       hit(0, true);
       if (effect === 'auto')
         bloom(8, innerWidth / 2, innerHeight / 2, Math.min(innerWidth, innerHeight) * 0.21, 760);
-      else burst(effect, innerWidth / 2, innerHeight / 2, 0, true);
+      sampleEffect(effect);
       break;
     case 'settings':
       settings();
@@ -677,6 +799,7 @@ document.addEventListener('submit', (e) => {
     socket?.close();
     socket = undefined;
     practice = create('', id, '나', 'normal', n, rules);
+    practiceSeed = Math.floor(Math.random() * 4);
     start(practice);
     receive(practiceView(practice, id));
   } else send('create', { mode, name, n, rules });
@@ -696,7 +819,7 @@ document.addEventListener('visibilitychange', () => {
 });
 let active = 0;
 document.addEventListener('click', (e) => {
-  const cmd = (e.target as Element).closest<HTMLElement>('[data-cmd]')?.dataset.cmd;
+  const cmd = blocked(e) ? '' : (e.target as Element).closest<HTMLElement>('[data-cmd]')?.dataset.cmd;
   if (cmd) handle(cmd);
   if (!cmd?.startsWith('move:') && state?.code && Date.now() - active > 15000 && socket?.readyState === 1) {
     active = Date.now();
@@ -714,11 +837,13 @@ function dropLift() {
   }
 }
 document.addEventListener('pointerdown', (e) => {
+  if (blocked(e)) return;
   const el = (e.target as Element).closest<HTMLElement>('.held[data-cmd]');
   if (el && !drag && !sending && e.isPrimary && e.button === 0) {
     drag = { el, x: e.clientX, y: e.clientY, finger: e.pointerId };
     el.setPointerCapture(e.pointerId);
     el.classList.add('lifted');
+    sfx('pick');
     const id = Number(el.querySelector<HTMLElement>('.card')?.dataset.id);
     for (const target of app.querySelectorAll<HTMLElement>('.floor .card')) {
       if (month(Number(target.dataset.id)) === month(id)) target.classList.add('target');
@@ -753,7 +878,7 @@ document.addEventListener('pointercancel', (e) => {
 });
 window.addEventListener('blur', dropLift);
 dialog.addEventListener('close', () => {
-  stopLine();
+  stopPreview();
   endMusicPreview();
 });
 dialog.addEventListener('input', (event) => {
@@ -781,5 +906,10 @@ dialog.addEventListener('change', (event) => {
 });
 render();
 warmDeck(skin);
+// 첫 손길에 소리 장치를 깨워 두면 방을 고르는 동안 효과음이 모두 풀린다.
+document.addEventListener('pointerdown', () => unlock(sound), { once: true });
 const code = params.get('room');
 if (code && /^\d{6}$/.test(code)) send('find', { code });
+// 첫 화면을 다 그린 뒤 한가할 때 목소리를 받아 둔다. 자료를 아끼는 기기에서는 판을 고를 때 받는다.
+else if (!(navigator as { connection?: { saveData?: boolean } }).connection?.saveData)
+  addEventListener('load', () => window.setTimeout(warmVoice, 1200), { once: true });
