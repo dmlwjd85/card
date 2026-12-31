@@ -445,9 +445,9 @@ function ending(old: Game, v: View) {
   const { list, ms } = finale(old, game, effect, angles, skin);
   for (const h of list) if (h.cue) speakCue(h.cue, h.kind === 'nagari' ? game.lead : old.turn, game, h.at + 90);
   const last = list.at(-1);
-  if (list.some((h) => h.kind === 'stop')) chime('lose', game.winner, game, ms + 700);
-  else if (last?.kind === 'go') chime('dare', old.turn, game, last.at + 1400);
-  else if (last?.kind === 'set') chime('wow', old.turn, game, last.at + 1500);
+  if (list.some((h) => h.kind === 'stop')) chime('lose', game.winner, game, ms + 550);
+  else if (last?.kind === 'go') chime('dare', old.turn, game, last.at + 1080);
+  else if (last?.kind === 'set') chime('wow', old.turn, game, last.at + 1160);
   speakReaction(reaction(old, game), old.turn);
   const result = app.querySelector<HTMLElement>('.finish');
   if (result) result.style.animationDelay = Math.max(850, ms + 250) + 'ms';

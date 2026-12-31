@@ -213,7 +213,7 @@ function speak(clip: Clip, seat: number, rank: Rank, { at = 0, gain = 1, preview
       else s.play?.level(0.36);
     }
     while (talking.length > 1) hush(talking[0]);
-    const guess = Math.max(preview ? 2300 : 1300, clip.text.length * 95);
+    const guess = Math.max(preview ? 2300 : 1300, clip.text.length * (clip.member ? 78 : 95));
     const { el, motion } = bubble(clip.text, seat, clip.member, guess, preview);
     const speech: Speech = { rank, seat, ends: now + guess, el, done: false, preview };
     talking.push(speech);
