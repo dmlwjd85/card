@@ -1,0 +1,29 @@
+{
+ "uncle": {
+  "name": "왕초 아재",
+  "use": "고스톱판의 호탕한 오십 대",
+  "kind": "clone",
+  "ref": "uncle.flac",
+  "text": "자, 간다. 으하하, 이거 봐라, 딱 붙었네. 오늘 판은 내가 다 쓸어 간다. 어이, 정신 바짝 차려.",
+  "f0": 190,
+  "desc": "A Korean man in his fifties, the jovial uncle who runs a lively card table. Deep, gravelly chest voice around 120 Hz, clearly low and masculine, confident and playful, brisk tempo, chuckling behind the words, strong comic emphasis. Low pitch throughout. Never shouts, never screams, never high-pitched. Professional voice actor, native Seoul Korean. Clean studio recording."
+ },
+ "joker": {
+  "name": "까불이 총각",
+  "use": "촐랑대는 이십 대",
+  "kind": "clone",
+  "ref": "joker.flac",
+  "text": "오예, 떴다 떴어. 형님, 이거 보이시죠? 저 지금 심장이 막 뛰어요. 에이, 표정 관리 좀 하세요.",
+  "f0": 265,
+  "desc": "A Korean man in his late twenties, the cheeky joker of a lively card table. Nimble, bright male voice around 160 Hz, clearly masculine, very quick tempo, playful and teasing, grinning while he talks, bouncy comic intonation. Medium pitch. Never shouts, never screams, never falsetto. Professional voice actor, native Seoul Korean. Clean studio recording."
+ },
+ "granny": {
+  "name": "화투 육십 년 할매",
+  "use": "능청맞은 칠십 대",
+  "kind": "clone",
+  "ref": "granny.flac",
+  "text": "옳지, 요놈 봐라! 할미가 화투를 육십 년 쳤다, 이놈들아. 아이고, 그렇게 치면 쓰나. 자, 이 판은 내 거다!",
+  "f0": 278,
+  "desc": "A Korean grandmother in her seventies, the sharp-witted queen of the card table. Husky, raspy aged female voice around 200 Hz, lively tempo, sly and teasing, cackling warmth, strong comic emphasis. Never whispers, never screams. Professional voice actress, native Korean. Clean studio recording."
+ }
+}

@@ -1,319 +1,184 @@
-import { musicMaster } from './music';
 import { group, kind, month } from './cards';
 import type { Game } from './engine';
+import { happenings, type Happening } from './events';
+import { faceUrl, type Skin } from './skins';
+import { sfx } from './sound';
+import { acts, draw, warmFaces, warmWord, type Scene } from './stage';
 
 export const effects = {
-  auto: { name: '패별 자동', colors: ['#fff6db', '#ffcf61', '#ff9b48'], count: 24 },
-  silk: { name: '금빛 잔향', colors: ['#ffdf8a', '#fff7d9', '#ff9438'], count: 18 },
-  fire: { name: '불꽃놀이', colors: ['#ff472b', '#ffab4b', '#ffeb98'], count: 36 },
-  calm: { name: '차분하게', colors: [], count: 0 },
+  auto: { name: '패별 자동', tint: undefined, count: 14 },
+  silk: { name: '금빛 잔향', tint: '#ffdf8a', count: 14 },
+  fire: { name: '불꽃놀이', tint: '#ff7a2e', count: 26 },
+  calm: { name: '차분하게', tint: undefined, count: 0 },
 };
 export type Effect = keyof typeof effects;
-let audio: AudioContext | undefined;
-let sound = true;
-let slap: AudioBuffer | undefined;
-let flick: AudioBuffer | undefined;
-export function unlock(enabled: boolean) {
-  sound = enabled;
-  if (!enabled) {
-    musicMaster(audio, false);
-    if (audio?.state === 'running') void audio.suspend();
-    return;
-  }
-  if (!window.AudioContext) return;
-  audio ??= new AudioContext();
-  musicMaster(audio, true);
-  if (audio.state === 'suspended') void audio.resume();
+
+// ── 소리 ───────────────────────────────────────────────────────────
+// at은 지금부터 몇 ms 뒤에 들려야 하는가. 패가 바닥에 닿는 때를 미리 걸어 두면 화면과 어긋나지 않는다.
+type Stop = { stop: (fade?: number) => void } | undefined;
+export function hit(pan = 0, strong = false, at = 0): Stop {
+  return sfx(strong ? 'smack' : 'slap', { pan, at });
 }
-// 짧은 타격 노이즈와 울림을 분리해 입력 직후 재생한다.
-export function hit(pan = 0, strong = false, delay = 0) {
-  if (!sound || !audio) return;
-  const a = audio,
-    t = a.currentTime + delay;
-  const out = a.createStereoPanner();
-  out.pan.value = pan;
-  out.connect(a.destination);
-  if (!slap) {
-    const b = a.createBuffer(1, Math.floor(a.sampleRate * 0.09), a.sampleRate),
-      data = b.getChannelData(0);
-    for (let i = 0; i < data.length; i++)
-      data[i] =
-        (Math.random() * 2 - 1) *
-        (0.42 * Math.exp(-i / (data.length * 0.14)) +
-          0.15 * Math.exp(-Math.abs(i / data.length - 0.25) * 27));
-    slap = b;
-  }
-  const noise = a.createBufferSource();
-  noise.buffer = slap;
-  noise.playbackRate.value = 0.96 + Math.random() * 0.08;
-  noise.connect(out);
-  noise.start(t);
-  if (strong) {
-    const tap = a.createBufferSource(),
-      gain = a.createGain();
-    tap.buffer = slap;
-    tap.playbackRate.value = 1.6;
-    gain.gain.value = 0.46;
-    tap.connect(gain).connect(out);
-    tap.start(t + 0.026);
-  }
-  for (const freq of strong ? [146, 293, 440, 587] : [210, 510]) {
-    const o = a.createOscillator(),
-      g = a.createGain();
-    o.connect(g);
-    g.connect(out);
-    o.frequency.setValueAtTime(freq, t);
-    if (!strong) o.frequency.exponentialRampToValueAtTime(freq * 0.4, t + 0.08);
-    g.gain.setValueAtTime(strong ? 0.12 : 0.09, t);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + (strong ? 0.75 : 0.135));
-    o.start(t);
-    o.stop(t + 0.8);
-  }
+// 월마다 다른 음높이. 광은 종소리 화음, 열끗은 종, 띠는 비단 스치는 소리, 피는 나무 소리.
+const scale = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24, 26];
+export function cardHit(id: number, pan = 0, strong = false, at = 0): Stop[] {
+  const rate = 2 ** ((scale[month(id) - 1] - 12) / 12);
+  const list: Stop[] = [hit(pan, strong, at)];
+  const rank = group(id);
+  if (rank === 0) [1, 1.25, 1.5].forEach((r, i) => list.push(sfx('bell', { pan, at: at + 18 + i * 52, rate: rate * r, gain: 0.8 })));
+  else if (rank === 1) list.push(sfx('bell', { pan, at: at + 14, rate, gain: 0.75 }));
+  else if (rank === 2) list.push(sfx('silk', { pan, at, rate: 0.85 + rate * 0.2, gain: 0.9 }));
+  else list.push(sfx('wood', { pan, at, rate: 0.72 + rate * 0.3, gain: 0.5 }));
+  return list;
 }
-function overlay(css: string, html = '') {
-  const el = document.createElement('div');
-  el.className = 'fx ' + css;
-  el.innerHTML = html;
-  el.setAttribute('aria-hidden', 'true');
-  (document.querySelector('dialog[open]') ?? document.body).append(el);
-  return el;
-}
-function animate(el: HTMLElement, frames: Keyframe[], duration: number, delay = 0) {
-  el.animate(frames, { duration, delay, fill: 'both', easing: 'cubic-bezier(.16,.72,.36,1)' }).onfinish =
-    () => el.remove();
-}
-// The atlas has four columns and three optically spaced rows. Keep the
-// month artwork separate from the rank, which sets the light and motion.
+
+// ── 패 한 장의 빛깔 ────────────────────────────────────────────────
 export function cardEffect(id: number) {
-  const m = month(id) - 1;
   const rank = kind(id);
   const tint =
-    {
-      광: '#ffdc6b',
-      열끗: '#9affea',
-      홍단: '#ff5442',
-      청단: '#55b5ff',
-      초단: '#99fa86',
-      띠: '#ffa0cd',
-      쌍피: '#e1b4ff',
-      피: '#ffe5bc',
-    }[rank] ?? '#fff';
+    { 광: '#ffdc6b', 열끗: '#9affea', 홍단: '#ff5442', 청단: '#55b5ff', 초단: '#99fa86', 띠: '#ffa0cd', 쌍피: '#e1b4ff', 피: '#ffe5bc' }[rank] ?? '#ffffff';
   return {
     rank,
     tint,
-    position: ((m % 4) * 100) / 3 + '% ' + [0, 47.1, 95][Math.floor(m / 4)] + '%',
+    tile: month(id),
     twist: [44, -34, 24, -18][group(id)],
     power: rank === '쌍피' ? 1.08 : [1.15, 1.05, 1, 0.94][group(id)],
   };
 }
-export function bloom(
-  id: number,
-  x: number,
-  y: number,
-  width: number,
-  duration: number,
-  delay = 0,
-  signal?: AbortSignal,
-) {
-  if (signal?.aborted) return;
-  const { rank, position, twist, power } = cardEffect(id);
-  const el = overlay('season');
-  el.dataset.month = String(month(id));
-  el.dataset.rank = rank;
-  el.style.backgroundPosition = position;
-  el.style.left = x + 'px';
-  el.style.top = y + 'px';
-  el.style.width = Math.min(width * 2.93 * power, innerWidth * 0.91, innerHeight * 0.93) + 'px';
-  const anim = el.animate(
-    [
-      { transform: 'rotate(' + -twist + 'deg) scale(.55)', opacity: 0 },
-      { transform: 'rotate(' + -twist * 0.36 + 'deg) scale(.95)', opacity: 1, offset: 0.24 },
-      { transform: 'rotate(0deg) scale(1.04)', opacity: 1, offset: 0.64 },
-      { transform: 'rotate(' + twist * 0.45 + 'deg) scale(1.28)', opacity: 0 },
-    ],
-    { duration, delay, fill: 'both', easing: 'linear' },
-  );
-  const clear = () => {
-    signal?.removeEventListener('abort', clear);
-    el.remove();
-  };
-  anim.onfinish = clear;
-  signal?.addEventListener('abort', clear, { once: true });
+const blossoms = [[5], [0], [1], [2], [2, 5], [0, 4], [4, 5], [3], [3], [4], [2], [2, 5]];
+export function bloom(id: number, x: number, y: number, width: number, duration: number, delay = 0) {
+  const { tile, twist, power } = cardEffect(id);
+  const size = Math.min(width * 2.93 * power, innerWidth * 0.91, innerHeight * 0.93);
+  draw('season', tile, x, y, size, twist, duration, delay);
 }
-// Slap throws a quick sheet of dust outwards, then a slower plume lifts
-// off the felt. The two passes have different angles and lifetimes.
-export function dust(x: number, y: number, width: number, matched: boolean) {
-  const angle = Math.random() * 180;
-  const size = Math.max(86, width * (matched ? 4.4 : 3.15));
-  for (let i = 0; i < (matched ? 2 : 1); i++) {
-    const puff = overlay('powder');
-    puff.style.left = x + 'px';
-    puff.style.top = y + 'px';
-    puff.style.width = size + 'px';
-    puff.style.rotate = angle + i * 137 + 'deg';
-    const density = matched ? (i ? 0.58 : 0.98) : 0.69;
-    const frames = [
-      { transform: 'scale(.39,.47)', opacity: 0 },
-      { transform: 'scale(.73,.82)', opacity: density, offset: 0.12 },
-      { transform: 'scale(1,.96)', opacity: density * 0.68, offset: 0.38 },
-      { transform: 'scale(1.28,1.14)', opacity: 0 },
-    ];
-    const motion = puff.animate(frames, {
-      duration: i ? 560 : matched ? 385 : 310,
-      delay: i * 37,
-      fill: 'both',
-    });
-    motion.onfinish = () => puff.remove();
-  }
-}
-export function burst(
-  key: Effect,
-  x = innerWidth / 2,
-  y = innerHeight / 2,
-  delay = 0,
-  big = false,
-  id?: number,
-) {
+// 패가 바닥에 붙는 순간. 짝이 맞으면 빛이 터지고 그 달의 꽃잎이 튄다.
+export function clack(key: Effect, id: number, x: number, y: number, width: number, matched: boolean) {
   const e = effects[key];
   if (!e.count) return;
-  const style = key === 'auto' && id != null ? cardEffect(id) : undefined;
-  const colors = style ? [style.tint, '#fff7d9', style.tint] : e.colors;
-  const ring = overlay('ring');
-  if (style) {
-    ring.style.borderColor = style.tint;
-    ring.style.boxShadow = '0 0 26px ' + style.tint;
-  }
-  ring.style.left = x + 'px';
-  ring.style.top = y + 'px';
-  animate(
-    ring,
-    [
-      { scale: '.1', opacity: 1 },
-      { scale: big ? '3' : '1.3', opacity: 0 },
-    ],
-    390,
-    delay,
-  );
-  for (let i = 0; i < (big ? e.count * 2 : e.count); i++) {
-    const p = overlay('spark');
-    p.style.cssText = 'left:' + x + 'px;top:' + y + 'px;background:' + colors[i % colors.length];
-    const theta = Math.random() * Math.PI * 2,
-      r = (0.3 + Math.random()) * (big ? 220 : 100);
-    animate(
-      p,
-      [
-        { opacity: 1 },
-        {
-          transform: 'translate(' + Math.cos(theta) * r + 'px,' + Math.sin(theta) * r + 'px) rotate(200deg)',
-          opacity: 0,
-        },
-      ],
-      400 + Math.random() * 320,
-      delay,
-    );
-  }
+  draw('powder', x, y, Math.max(86, width * (matched ? 4.4 : 3.15)), matched);
+  if (!matched) return;
+  const tint = e.tint ?? cardEffect(id).tint;
+  draw('star', x, y, width * 2.7, 200, 0, tint);
+  draw('ring', x, y, width * 3.5, 400, 0, tint);
+  draw('embers', x, y, e.count, width * 2.1, 560, 0, tint);
+  if (key === 'auto') draw('petals', x, y, blossoms[month(id) - 1], 7, width * 2, 820);
 }
-export function transition(prev: Game, s: Game, key: Effect, seat: number) {
-  if (prev.rev + 1 !== s.rev || prev.round !== s.round) return;
-  const special = s.notes.length > 0;
-  const pan = [0, -0.8, 0, 0.8][seat];
-  if (special) hit(pan, true);
-  const center = document.querySelector('.center .pile')?.getBoundingClientRect();
-  if (!center || key === 'calm') return;
-  const x = center.left + center.width / 2,
-    y = center.top + center.height / 2;
-  if (special) burst(key, x, y, 20, true);
-  if (special) {
-    const stamp = overlay('stamp');
-    stamp.textContent = s.notes.join(' · ');
-    stamp.style.maxWidth = '94vw';
-    stamp.style.fontSize = 'min(10vh,' + 84 / (2 + stamp.textContent.length) + 'vw,120px)';
-    stamp.style.left = x + 'px';
-    stamp.style.top = y + 'px';
-    animate(
-      stamp,
-      [
-        { scale: '2', opacity: 0 },
-        { scale: '.92', opacity: 1, offset: 0.18 },
-        { scale: '1', opacity: 1, offset: 0.73 },
-        { scale: '1.15', opacity: 0 },
-      ],
-      810,
-      0,
-    );
-  }
-  if ((s.seller >= 0 && prev.phase === 'sell' && s.sold.length) || (s.phase === 'end' && s.winner >= 0)) {
-    const names = document.querySelectorAll('.name');
-    const payee = s.phase === 'end' ? s.winner : s.seller;
-    const to = names[payee].getBoundingClientRect();
-    names.forEach((name, i) => {
-      if (i === payee || (s.phase === 'end' && i === s.seller)) return;
-      const from = name.getBoundingClientRect();
-      for (let j = 0; j < 6; j++) {
-        const coin = overlay('coin', '花');
-        animate(
-          coin,
-          [
-            { transform: 'translate(' + from.x + 'px,' + from.y + 'px)' },
-            { transform: 'translate(' + x + 'px,' + (y - 50 + j * 9) + 'px) rotateY(540deg)' },
-            { transform: 'translate(' + to.x + 'px,' + to.y + 'px)' },
-          ],
-          620,
-          j * 46,
-        );
-      }
-    });
-    hit(-0.4, true, 0.28);
-    hit(0.4, true, 0.45);
-  }
+export function sampleEffect(key: Effect) {
+  const x = innerWidth / 2;
+  const y = innerHeight / 2;
+  clack(key, 8, x, y, Math.min(innerWidth, innerHeight) * 0.16, true);
 }
 
-// 장마다 다른 오음계 음높이와 잔향. 광은 긴 화음, 띠는 연속 발현, 피는 짧은 나무 소리.
-export function cardHit(id: number, pan = 0, strong = false, delay = 0) {
-  hit(pan, strong, delay);
-  if (!sound || !audio) return;
-  const a = audio;
-  const out = a.createStereoPanner();
-  out.pan.value = pan;
-  out.connect(a.destination);
-  const start = a.currentTime + delay;
-  const base = [196, 220, 247, 293.66, 329.63, 392, 440, 494, 587.33, 659.26, 784, 880][month(id) - 1];
-  const tone = base * [1, 1.5, 0.75, 0.5][id % 4];
-  const notes = [[1, 1.5, 2, 3], [1, 1.5], [1, 2], [1]][group(id)];
-  notes.forEach((ratio, i) => {
-    const osc = a.createOscillator(),
-      g = a.createGain();
-    const t = start + i * 0.046;
-    osc.type = group(id) === 3 ? 'triangle' : 'sine';
-    osc.frequency.setValueAtTime(tone * ratio * 1.035, t);
-    osc.frequency.exponentialRampToValueAtTime(tone * ratio, t + 0.04);
-    g.gain.setValueAtTime(0, t);
-    g.gain.linearRampToValueAtTime(0.105 / (i + 1), t + 0.005);
-    const duration = [0.66, 0.34, 0.25, 0.13][group(id)];
-    g.gain.exponentialRampToValueAtTime(0.0001, t + duration);
-    osc.connect(g).connect(out);
-    osc.start(t);
-    osc.stop(t + duration);
-  });
+// ── 큰일 ───────────────────────────────────────────────────────────
+export function sceneOf(root: ParentNode, seat: number, at?: { x: number; y: number; w: number }): Scene {
+  const pile = root.querySelector('.center .pile')?.getBoundingClientRect();
+  const plate = root.querySelector('.seat' + seat + ' .name')?.getBoundingClientRect();
+  const mid = pile ? { x: pile.left + pile.width / 2, y: pile.top + pile.height / 2 } : { x: innerWidth / 2, y: innerHeight * 0.42 };
+  const actor = plate ? { x: plate.left + plate.width / 2, y: plate.top + plate.height / 2 } : mid;
+  const felt = root.querySelector('.felt')?.getBoundingClientRect();
+  return { at: at ?? { ...mid, w: pile?.width ?? 60 }, mid, actor, felt };
 }
-export function rustle(delay = 0, rate = 1) {
-  if (!sound || !audio) return;
-  const a = audio,
-    t = a.currentTime + delay;
-  if (!flick) {
-    const buf = a.createBuffer(1, Math.floor(a.sampleRate * 0.155), a.sampleRate);
-    const data = buf.getChannelData(0);
-    for (let i = 0; i < data.length; i++)
-      data[i] = (Math.random() - 0.5) * 0.2 * Math.sin((Math.PI * i) / data.length) ** 2;
-    flick = buf;
+const faces = (h: Happening, skin: Skin) => (h.cards ?? []).map((c) => new URL(faceUrl(c, skin), location.href).href);
+// 곧 쓸 글자와 족보 패 그림을 패가 날아가는 동안 풀어 둔다.
+export function readyWords(list: Happening[], skin: Skin) {
+  for (const h of list) {
+    warmWord(h.word);
+    if (h.cards) warmFaces(faces(h, skin));
   }
-  const src = a.createBufferSource(),
-    filter = a.createBiquadFilter();
-  filter.type = 'bandpass';
-  filter.frequency.setValueAtTime(4600, t);
-  filter.frequency.exponentialRampToValueAtTime(950, t + 0.15);
-  src.buffer = flick;
-  src.playbackRate.value = rate;
-  src.connect(filter).connect(a.destination);
-  src.start(t);
+}
+// 판에서 바로 터지는 일들. 소리는 닿는 때에 맞춰 미리 걸고, 그림은 그 순간에 그린다.
+export function strikeSound(h: Happening, pan: number, at: number): Stop[] {
+  const to = { pan: pan * 0.4, at };
+  switch (h.kind) {
+    case 'bomb':
+      return [sfx('fuse', { ...to, at: 0 }), sfx('bomb', to)];
+    case 'jjok':
+      return [sfx('jjok', to)];
+    case 'ttadak':
+      return [sfx('tta', to), sfx('dak', { ...to, at: at + 95 })];
+    case 'ppuk':
+      return [sfx('ppuk', to), sfx('womp', { at: at + 420, gain: 0.9 })];
+    case 'eat':
+    case 'jappuk':
+      return [sfx('eat', to)];
+    case 'sweep':
+      return [sfx('sweep', { at })];
+    default:
+      return [];
+  }
+}
+export function strike(h: Happening, scene: Scene, key: Effect) {
+  if (key === 'calm') return;
+  if (h.kind === 'eat' || h.kind === 'jappuk') acts.eat(scene, h.word);
+  else if (h.kind === 'bomb' || h.kind === 'jjok' || h.kind === 'ttadak' || h.kind === 'ppuk' || h.kind === 'sweep')
+    acts[h.kind](scene);
+}
+
+// 차례가 끝나며 벌어지는 일들: 족보, 고, 스톱. 여럿이면 차례로 보여 준다. 걸린 시간을 돌려준다.
+export function finale(prev: Game, s: Game, key: Effect, angles: number[], skin: Skin) {
+  const list = happenings(prev, s)
+    .filter((h) => h.moment === 'end')
+    .map((h) => ({ ...h, at: 0 }));
+  if (!list.length) return { list, ms: 0 };
+  const scene = sceneOf(document, angles[prev.turn]);
+  const calm = key === 'calm';
+  let at = 0;
+  let baks = 0;
+  for (const h of list) {
+    const delay = (h.at = at);
+    if (h.kind === 'set') {
+      const big = h.word === 'ogwang' || h.word === 'sagwang';
+      sfx(big || h.word.endsWith('gwang') ? 'gwang' : 'set', { at: delay });
+      if (big) sfx('clap', { at: delay + 500 });
+      if (!calm) acts.set({ ...scene, faces: faces(h, skin) }, h.word, delay);
+      at += big ? 1900 : 1250;
+    } else if (h.kind === 'go') {
+      sfx(h.word === 'go4' ? 'go3' : h.word, { at: delay });
+      if (!calm) window.setTimeout(() => acts.go(scene, h.word), delay);
+      at += 1100;
+    } else if (h.kind === 'stop') {
+      sfx('stop', { at: delay + 60 });
+      sfx('clap', { at: delay + 420 });
+      if (!calm) window.setTimeout(() => acts.stop(scene), delay);
+      at += 900;
+    } else if (h.kind === 'bak') {
+      sfx('smack', { at: at + baks * 420 + 90, gain: 1.1 });
+      if (!calm) acts.bak(scene, h.word, at + baks * 420);
+      baks++;
+    } else if (h.kind === 'shake') {
+      sfx('shake', { at: delay });
+      if (!calm) acts.shake({ ...scene, month: h.month });
+      at += 900;
+    } else if (h.kind === 'nagari') {
+      sfx('fail', { at: delay + 160 });
+      if (!calm) acts.nagari(scene);
+      at += 900;
+    } else if (h.kind === 'sell') {
+      sfx('set', { at: delay });
+      if (!calm) acts.sell(scene);
+      at += 700;
+    }
+  }
+  if (!calm) pay(prev, s, angles, s.phase === 'end' ? at - 350 : 250);
+  return { list, ms: at + baks * 420 };
+}
+// 진 사람에게서 이긴 사람에게로, 광을 산 사람에게서 판 사람에게로 엽전이 날아간다.
+function pay(prev: Game, s: Game, angles: number[], delay: number) {
+  const sold = s.seller >= 0 && prev.phase === 'sell' && s.sold.length > 0;
+  const won = s.phase === 'end' && s.winner >= 0;
+  if (!sold && !won) return;
+  const payee = won ? s.winner : s.seller;
+  const plate = (i: number) => {
+    const r = document.querySelector('.seat' + angles[i] + ' .name')?.getBoundingClientRect();
+    return r && { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  };
+  const to = plate(payee);
+  if (!to) return;
+  s.players.forEach((_, i) => {
+    if (i === payee || (won && i === s.seller)) return;
+    const from = plate(i);
+    if (from) draw('coins', from, to, won ? 11 : 7, delay);
+  });
+  sfx('coin', { at: delay + 380 });
+  sfx('coin', { at: delay + 640, rate: 1.08 });
 }
