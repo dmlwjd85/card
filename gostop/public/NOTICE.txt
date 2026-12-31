@@ -249,3 +249,6 @@ Copyright 2018 The Yeon Sung Project Authors. SIL Open Font License 1.1 (text ab
 
 The four table voices (assets/uncle, sister, joker, granny *.bin) were made with Qwen3-TTS (Apache License 2.0),
 https://github.com/QwenLM/Qwen3-TTS. Each voice was designed from a written description and does not imitate a real person.
+
+The joker card faces were generated with FLUX.2 [klein] 4B by Black Forest Labs (Apache License 2.0),
+https://huggingface.co/black-forest-labs/FLUX.2-klein-4B

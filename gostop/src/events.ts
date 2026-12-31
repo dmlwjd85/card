@@ -1,5 +1,6 @@
 import type { Game } from './engine';
 import type { Cue } from './banter';
+import { isJoker } from './cards';
 
 // 한 차례에 벌어진 일과 그 일이 터지는 때. 그림·소리·대사가 모두 이 표를 본다.
 export type Kind =
@@ -15,9 +16,13 @@ export type Kind =
   | 'stop'
   | 'nagari'
   | 'sell'
+  | 'joker'
+  | 'bonus' // 첫뻑·연뻑·첫따닥처럼 바로 돈을 받는 일
+  | 'snatch' // 삼뻑·총통처럼 그 자리에서 이기는 일
   | 'set'
   | 'bak';
-export type Moment = 'throw' | 'draw' | 'gather' | 'sort' | 'end';
+// joker는 더미에서 조커가 뒤집힌 순간. 보통 패를 뒤집는 draw보다 먼저다.
+export type Moment = 'throw' | 'joker' | 'draw' | 'gather' | 'sort' | 'end';
 export type Happening = {
   kind: Kind;
   moment: Moment;
@@ -38,6 +43,14 @@ const sets: Record<string, [word: Cue, cards: number[]]> = {
   오광: ['ogwang', [0, 8, 28, 40, 44]],
 };
 const lights = [0, 8, 28, 40, 44];
+const windfalls: Record<string, [kind: Kind, cue: Cue, word: string]> = {
+  첫뻑: ['bonus', 'cheotppuk', 'cheotppuk'],
+  연뻑: ['bonus', 'yeonppuk', 'yeonppuk'],
+  삼연뻑: ['bonus', 'yeonppuk', 'samyeonppuk'],
+  첫따닥: ['bonus', 'cheotttadak', 'cheotttadak'],
+  삼뻑: ['snatch', 'samppuk', 'samppuk'],
+  총통: ['snatch', 'chongtong', 'chongtong'],
+};
 
 export function happenings(before: Game, after: Game, thrown = after.played): Happening[] {
   const out: Happening[] = [];
@@ -50,6 +63,7 @@ export function happenings(before: Game, after: Game, thrown = after.played): Ha
     const go = /^(\d+)고$/.exec(note);
     const shake = /^(\d+)월 흔들기$/.exec(note);
     const set = sets[note];
+    const windfall = windfalls[note];
     if (go) {
       const n = Math.min(4, Number(go[1]));
       const id = ('go' + n) as Cue;
@@ -64,7 +78,10 @@ export function happenings(before: Game, after: Game, thrown = after.played): Ha
         word: set[0],
         cards: (set[1].length ? set[1] : lights).filter((c) => own.includes(c)),
       });
-    } else if (note === '쪽') out.push({ kind: 'jjok', moment: 'draw', cue: 'jjok', word: 'jjok' });
+    } else if (windfall) out.push({ kind: windfall[0], moment: 'end', cue: windfall[1], word: windfall[2] });
+    else if (note === '조커')
+      out.push({ kind: 'joker', moment: isJoker(thrown[0]) ? 'throw' : 'joker', cue: 'joker', word: 'joker' });
+    else if (note === '쪽') out.push({ kind: 'jjok', moment: 'draw', cue: 'jjok', word: 'jjok' });
     else if (note === '따닥') out.push({ kind: 'ttadak', moment: 'draw', cue: 'ttadak', word: 'ttadak' });
     else if (note === '뻑') out.push({ kind: 'ppuk', moment: 'draw', cue: 'ppuk', word: 'ppuk' });
     else if (note === '자뻑') out.push({ kind: 'jappuk', moment: 'gather', cue: 'jappuk', word: 'jappuk' });
@@ -96,7 +113,9 @@ const pause: Partial<Record<Kind, number>> = {
   jappuk: 160,
   eat: 160,
   sweep: 480,
+  joker: 260,
 };
+export const jokerPause = 260;
 export function holdAt(list: Happening[], moment: Moment) {
   return list.reduce((sum, h) => (h.moment === moment ? Math.max(sum, pause[h.kind] ?? 0) : sum), 0);
 }

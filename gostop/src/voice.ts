@@ -2,6 +2,7 @@ import { duckMusic } from './music';
 import { openPack, type Pack } from './pack';
 import { audible, decode, fire, type Playing } from './sound';
 import { roll } from './events';
+import { isJoker } from './cards';
 import type { reaction } from './reactions';
 import { cast } from './cast';
 import { members, table, type Cue, type MemberId } from './banter';
@@ -118,8 +119,10 @@ function cueClip(seat: number, cue: Cue, pick: number): Clip {
 // 내 손패의 말은 미리 풀어 둔다. 누르는 순간 바로 나와야 한다.
 export function readyCards(seat: number, ids: number[]) {
   if (!enabled || !warming) return;
-  for (const id of ids) void sound(cardClip(seat, id));
+  for (const id of ids) if (!isJoker(id)) void sound(cardClip(seat, id));
 }
+// 손에 든 조커를 낼 때의 외침. 어느 줄이 나올지는 다음 판 번호로 정해져 있다.
+export const nextOf = (game: Now): Now => ({ rev: game.rev + 1, round: game.round });
 
 // ── 말하기 ─────────────────────────────────────────────────────────
 type Rank = 0 | 1 | 2 | 3; // 추임새 · 패 · 거드는 말 · 큰일
@@ -260,15 +263,19 @@ export function previewCard(id: number) {
   if (chosen === 'party') {
     // 패를 누를 때마다 다음 사람이 읽는다.
     const member = members[sampler++ % members.length];
-    speak({ key: `${member}/c${id}`, text: table[member].cards[id], member }, 0, 1, { preview: true });
+    const at = isJoker(id) ? id % 3 : id;
+    const text = isJoker(id) ? table[member].says.joker[at] : table[member].cards[id];
+    speak({ key: `${member}/${isJoker(id) ? 'joker' : 'c'}${at}`, text, member }, 0, 1, { preview: true });
     if (!opened.size) warmVoice();
-  } else speak(cardClip(0, id), 0, 1, { preview: true });
+  } else speak(isJoker(id) ? { key: 'joker', text: '조커다!' } : cardClip(0, id), 0, 1, { preview: true });
 }
 export const isParty = () => chosen === 'party';
 type Now = { rev: number; round: number };
 // 일이 벌어진 사람이 외친다. 지역 말투에서는 AI가 성향별 대사를 한다.
 export function speakCue(cue: Cue, seat: number, game: Now, at = 0) {
   if (chosen === 'party') speak(cueClip(seat, cue, roll(game, 1, 6)), seat, 3, { at });
+  // 지역 말투에는 조커 녹음이 없다. 글을 띄우고 기기 목소리로 읽는다.
+  else if (cue === 'joker') speak({ key: 'joker', text: '조커다!' }, seat, 3, { at });
 }
 export function speakReaction(line: ReturnType<typeof reaction>, seat: number, at = 0) {
   if (!line || chosen === 'party') return;

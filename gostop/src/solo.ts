@@ -1,11 +1,11 @@
 import { chime, speakCard, speakCue } from './voice';
-import { month } from './cards';
+import { isJoker, month } from './cards';
 import type { Game } from './engine';
 import { bloom, cardEffect, cardHit, clack, hit, sceneOf, strike, strikeSound, type Effect } from './fx';
 import { card, type Skin } from './skins';
 import { sfx } from './sound';
 import { acts } from './stage';
-import { holdAt, roll, type Moment } from './events';
+import { holdAt, jokerPause, roll, type Moment } from './events';
 import { tempo, type Steps } from './turn';
 import { placeStyle } from './ui';
 export { sequence } from './turn';
@@ -48,7 +48,8 @@ export async function perform(
   signal: AbortSignal,
   wait: Promise<void>,
 ) {
-  const { thrown, draw, won, events } = steps;
+  const { thrown, jokers, draw, won, events } = steps;
+  const bonus = isJoker(thrown[0]); // 손에서 조커를 냈다. 더미에서 한 장을 받고 한 번 더 낸다.
   const who = before.turn;
   const layer = document.createElement('div');
   layer.className = 'solo-layer';
@@ -75,8 +76,8 @@ export async function perform(
   function book(moment: Moment, ms: number) {
     for (const h of due(moment)) {
       booked.push(...strikeSound(h, pan, ms));
-      if (h.cue) speakCue(h.cue, who, after, ms + 70);
-      chime(h.kind === 'ppuk' ? 'laugh' : h.kind === 'jjok' ? 'cheer' : 'wow', who, after, ms + 1000);
+      if (h.cue && !(h.kind === 'joker' && spoken)) speakCue(h.cue, who, after, ms + 70);
+      if (h.kind !== 'joker' || !roll(after, 5, 3)) chime(h.kind === 'ppuk' ? 'laugh' : h.kind === 'jjok' ? 'cheer' : 'wow', who, after, ms + 1000);
     }
   }
   function show(moment: Moment, place?: Point) {
@@ -102,9 +103,10 @@ export async function perform(
     const el = document.createElement('div');
     el.className = 'solo-piece';
     el.style.width = w * rasterScale + 'px';
+    el.style.setProperty('--w', w * rasterScale + 'px');
     el.innerHTML =
       '<i class="shade"></i>' +
-      card(c, skin) +
+      card(c, skin, true) +
       (back ? '<div class="pile reverse" style="--depth:1px;--w:' + w * rasterScale + 'px"></div>' : '');
     layer.append(el);
     const original = locate(board, c);
@@ -116,6 +118,13 @@ export async function perform(
   const spots = new Map<number, Point>();
   function landing(c: number) {
     let spot = spots.get(c);
+    if (!spot && isJoker(c)) {
+      // 조커는 바닥 자리가 없다. 더미 위아래 빈칸에 잠깐 놓였다가 가져가는 사람을 따라간다.
+      const list = [...thrown, ...jokers].filter(isJoker);
+      const row = actor.y < deck.y - w ? -1 : 1;
+      spot = { x: deck.x + (list.indexOf(c) - (list.length - 1) / 2) * w * 0.62, y: deck.y + row * w * 1.72, w: w * 1.05 };
+      spots.set(c, spot);
+    }
     if (!spot) {
       const mark = document.createElement('div');
       mark.className = 'stack';
@@ -194,10 +203,119 @@ export async function perform(
       delay,
     );
   }
+  // 더미에서 한 장을 집으면 남은 장수와 두께가 준다.
+  let left = before.deck.length;
+  function takeTop() {
+    left--;
+    pile.querySelector('i')!.textContent = String(left);
+    pile.style.setProperty('--depth', Math.ceil(left / 3) + 'px');
+    if (!left) pile.style.visibility = 'hidden';
+  }
+  // 뒤집힌 조커가 여럿이어도 외침은 한 번만 한다.
+  let called = false;
+  function bookJoker(ms: number) {
+    booked.push(sfx('joker', { pan: pan * 0.4, at: ms }));
+    if (!called) speakCue('joker', who, after, ms + 40);
+    called = true;
+  }
+  function showJoker(at: Point) {
+    const event = due('joker')[0];
+    if (event) strike(event, sceneOf(board, seat, at), effect);
+  }
+  async function turnUp(c: number) {
+    layer.dataset.stage = 'flip';
+    if (!end) window.setTimeout(() => !signal.aborted && unfold(), 90);
+    const lands = tempo.flip + tempo.reveal + 14;
+    const alone = !thrown.length && !before.played.length;
+    booked.push(sfx('flip', { rate: 0.9 }), sfx('flip', { at: tempo.flip * 0.74, rate: 1.2 }));
+    if (!isJoker(c)) booked.push(...cardHit(c, pan * 0.5, won.includes(c), lands));
+    if (alone && !isJoker(c) && !due('draw').length) speakCard(c, who, lands - 120);
+    if (isJoker(c)) bookJoker(lands);
+    else book('draw', lands);
+    bar.textContent = '더미 뒤집기';
+    const at = landing(c);
+    const el = piece(c, at, true);
+    takeTop();
+    const up = crest(c, deck.x, deck.y - w * 0.22, 2.18);
+    // Lift the back, balance on its edge, then snap through the last
+    // quarter-turn. No month or rank is visible until the front turns up.
+    const face = el.querySelector<HTMLElement>('.card')!;
+    const back = el.querySelector<HTMLElement>('.reverse')!;
+    const tilt = (turn: number) => [
+      { transform: 'rotateY(' + turn + 'deg)', easing: 'ease-out' },
+      { transform: 'rotateY(' + (turn + 18) + 'deg)', offset: 0.28, easing: 'ease-in-out' },
+      { transform: 'rotateY(' + (turn + 70) + 'deg)', offset: 0.57, easing: 'ease-out' },
+      { transform: 'rotateY(' + (turn + 79) + 'deg)', offset: 0.74, easing: 'cubic-bezier(.33,0,.09,1)' },
+      { transform: 'rotateY(' + (turn + 180) + 'deg)' },
+    ];
+    const edge = { x: deck.x - w * 0.24, y: deck.y - w * 0.53, w: w * 1.7 };
+    shine(c, el, up, tempo.flip * 0.79, tempo.flip * 0.21 + tempo.reveal * 0.98);
+    void move(back, tilt(0), tempo.flip);
+    void move(face, tilt(-180), tempo.flip);
+    const shade = el.querySelector<HTMLElement>('.shade')!;
+    void move(shade, [{ transform: 'translate(0,2%)' }, { transform: 'translate(3%,15%) scale(1.04)' }], tempo.flip);
+    await move(
+      el,
+      [
+        { ...frame(deck, w), easing: 'ease-out' },
+        {
+          ...frame({ x: deck.x + w * 0.14, y: deck.y - w * 0.21, w: w * 1.26 }, w, 6),
+          offset: 0.27,
+          easing: 'ease-in-out',
+        },
+        { ...frame(edge, w, -11), offset: 0.58, easing: 'ease-out' },
+        { ...frame(edge, w, -13, 1.02), offset: 0.74, easing: 'cubic-bezier(.18,.75,.32,1)' },
+        frame(up, w, -7),
+      ],
+      tempo.flip,
+    );
+    if (signal.aborted) return;
+    layer.dataset.stage = 'reveal';
+    void move(shade, [{ transform: 'translate(3%,15%) scale(1.04)' }, { transform: 'translate(0,1%)' }], tempo.reveal);
+    await move(
+      el,
+      [
+        frame(up, w, -7),
+        { ...frame(up, w, 1, 1.06), offset: 0.46, easing: 'cubic-bezier(.48,.02,.8,.35)' },
+        frame(at, w, 2, 0.93),
+      ],
+      tempo.reveal,
+    );
+    if (signal.aborted) return;
+    if (isJoker(c)) showJoker(at);
+    else {
+      impact(c, at, won.includes(c));
+      show('draw', at);
+    }
+    await move(el, [frame(at, w, 2, 0.93), frame(at, w, 0, 1.07), frame(at, w)], tempo.bounce);
+    await rest(isJoker(c) ? jokerPause : holdAt(events, 'draw'), signal);
+  }
+  // 조커를 낸 사람은 더미에서 한 장을 받는다. 내 패면 손패 자리에서 앞면이 열리고, 남의 패면 뒷면째 이름표로 간다.
+  async function refill() {
+    takeTop();
+    const id = after.players[who].hand.find((c) => !before.players[who].hand.includes(c));
+    const to = id === undefined ? undefined : coordinates.get(id);
+    const time = tempo.gather + tempo.sort;
+    sfx('flip', { pan, rate: 1.1 });
+    if (id === undefined || !to) {
+      const el = document.createElement('div');
+      el.className = 'solo-piece';
+      el.style.width = w * rasterScale + 'px';
+      el.innerHTML = '<div class="pile reverse" style="--depth:1px;--w:' + w * rasterScale + 'px"></div>';
+      layer.append(el);
+      await move(el, [frame(deck, w), { ...frame({ ...actor, w: w * 0.6 }, w), opacity: 1, offset: 0.86 }, { ...frame({ ...actor, w: w * 0.45 }, w), opacity: 0 }], time);
+      return;
+    }
+    const el = piece(id, to, true);
+    const half = [{ offset: 0.3 }, { offset: 0.8 }];
+    void move(el.querySelector<HTMLElement>('.reverse')!, [{ transform: 'rotateY(0deg)' }, { transform: 'rotateY(0deg)', ...half[0] }, { transform: 'rotateY(180deg)', ...half[1] }, { transform: 'rotateY(180deg)' }], time);
+    void move(el.querySelector<HTMLElement>('.card')!, [{ transform: 'rotateY(-180deg)' }, { transform: 'rotateY(-180deg)', ...half[0] }, { transform: 'rotateY(0deg)', ...half[1] }, { transform: 'rotateY(0deg)' }], time);
+    await move(el, [{ ...frame(deck, w), easing: 'cubic-bezier(.3,.1,.2,1)' }, frame(to, w)], time);
+  }
+  const bar = board.querySelector<HTMLElement>('.bar') ?? board.querySelector<HTMLElement>('.gameTop b')!;
   try {
-    const bar = board.querySelector<HTMLElement>('.bar') ?? board.querySelector<HTMLElement>('.gameTop b')!;
     const ai = before.players[before.turn].bot;
-    board.classList.remove('thinking');
+    board.classList.remove('thinking', 'my-turn', 'side0', 'side1', 'side2', 'side3');
     if (ai) board.querySelector('.gameTop b')!.textContent = before.players[before.turn].name + ' · 차례';
     if (thrown.length) {
       layer.dataset.stage = 'throw';
@@ -210,8 +328,8 @@ export async function perform(
       const pairs = before.floor.some((f) => month(f) === month(thrown[0]));
       if (!blast) booked.push(...cardHit(thrown[0], pan, pairs, launch + 14));
       book('throw', launch + 14);
-      if (blast && effect !== 'calm') acts.bombDrop(sceneOf(board, seat, landing(thrown[0])), launch);
-      bar.textContent = before.players[before.turn].name + ' · ' + month(thrown[0]) + '월';
+      if (blast && !bonus && effect !== 'calm') acts.bombDrop(sceneOf(board, seat, landing(thrown[0])), launch);
+      bar.textContent = before.players[before.turn].name + ' · ' + (bonus ? '조커' : month(thrown[0]) + '월');
       window.setTimeout(() => !signal.aborted && unfold(), 60);
       await Promise.all(
         thrown.map(async (c, i) => {
@@ -274,72 +392,11 @@ export async function perform(
       await rest(holdAt(events, 'throw'), signal);
     }
     if (signal.aborted) return;
-    if (draw >= 0) {
-      layer.dataset.stage = 'flip';
-      if (!end) window.setTimeout(() => !signal.aborted && unfold(), 90);
-      const lands = tempo.flip + tempo.reveal + 14;
-      const alone = !thrown.length && !before.played.length;
-      booked.push(sfx('flip', { rate: 0.9 }), sfx('flip', { at: tempo.flip * 0.74, rate: 1.2 }));
-      booked.push(...cardHit(draw, pan * 0.5, won.includes(draw), lands));
-      if (alone && !due('draw').length) speakCard(draw, who, lands - 120);
-      book('draw', lands);
-      bar.textContent = '더미 뒤집기';
-      const at = landing(draw);
-      const el = piece(draw, at, true);
-      const count = pile.querySelector('i')!;
-      count.textContent = String(before.deck.length - 1);
-      pile.style.setProperty('--depth', Math.ceil((before.deck.length - 1) / 3) + 'px');
-      if (before.deck.length === 1) pile.style.visibility = 'hidden';
-      const up = crest(draw, deck.x, deck.y - w * 0.22, 2.18);
-      // Lift the back, balance on its edge, then snap through the last
-      // quarter-turn. No month or rank is visible until the front turns up.
-      const face = el.querySelector<HTMLElement>('.card')!;
-      const back = el.querySelector<HTMLElement>('.reverse')!;
-      const tilt = (turn: number) => [
-        { transform: 'rotateY(' + turn + 'deg)', easing: 'ease-out' },
-        { transform: 'rotateY(' + (turn + 18) + 'deg)', offset: 0.28, easing: 'ease-in-out' },
-        { transform: 'rotateY(' + (turn + 70) + 'deg)', offset: 0.57, easing: 'ease-out' },
-        { transform: 'rotateY(' + (turn + 79) + 'deg)', offset: 0.74, easing: 'cubic-bezier(.33,0,.09,1)' },
-        { transform: 'rotateY(' + (turn + 180) + 'deg)' },
-      ];
-      const edge = { x: deck.x - w * 0.24, y: deck.y - w * 0.53, w: w * 1.7 };
-      shine(draw, el, up, tempo.flip * 0.79, tempo.flip * 0.21 + tempo.reveal * 0.98);
-      void move(back, tilt(0), tempo.flip);
-      void move(face, tilt(-180), tempo.flip);
-      const shade = el.querySelector<HTMLElement>('.shade')!;
-      void move(shade, [{ transform: 'translate(0,2%)' }, { transform: 'translate(3%,15%) scale(1.04)' }], tempo.flip);
-      await move(
-        el,
-        [
-          { ...frame(deck, w), easing: 'ease-out' },
-          {
-            ...frame({ x: deck.x + w * 0.14, y: deck.y - w * 0.21, w: w * 1.26 }, w, 6),
-            offset: 0.27,
-            easing: 'ease-in-out',
-          },
-          { ...frame(edge, w, -11), offset: 0.58, easing: 'ease-out' },
-          { ...frame(edge, w, -13, 1.02), offset: 0.74, easing: 'cubic-bezier(.18,.75,.32,1)' },
-          frame(up, w, -7),
-        ],
-        tempo.flip,
-      );
+    // 조커가 나오면 보통 패가 나올 때까지 이어서 뒤집는다.
+    for (const c of [...jokers, draw]) {
+      if (c < 0) continue;
+      await turnUp(c);
       if (signal.aborted) return;
-      layer.dataset.stage = 'reveal';
-      void move(shade, [{ transform: 'translate(3%,15%) scale(1.04)' }, { transform: 'translate(0,1%)' }], tempo.reveal);
-      await move(
-        el,
-        [
-          frame(up, w, -7),
-          { ...frame(up, w, 1, 1.06), offset: 0.46, easing: 'cubic-bezier(.48,.02,.8,.35)' },
-          frame(at, w, 2, 0.93),
-        ],
-        tempo.reveal,
-      );
-      if (signal.aborted) return;
-      impact(draw, at, won.includes(draw));
-      show('draw', at);
-      await move(el, [frame(at, w, 2, 0.93), frame(at, w, 0, 1.07), frame(at, w)], tempo.bounce);
-      await rest(holdAt(events, 'draw'), signal);
     }
     if (signal.aborted) return;
     if (won.length) {
@@ -354,6 +411,8 @@ export async function perform(
       if (!events.length && won.length > 1 && !roll(after, 3, 4)) chime('cheer', who, after, 60);
       bar.textContent = before.players[before.turn].name + ' · ' + won.length + '장 획득';
       for (const { el } of pieces.values()) el.classList.remove('lit');
+      for (const c of won) pieces.get(c)?.el.classList.add('taken');
+      if (bonus) void refill();
       const bundle = { x: deck.x * 0.5 + actor.x * 0.5, y: deck.y * 0.5 + actor.y * 0.5, w: w * 0.94 };
       const rad = ((actor.angle ?? 0) * Math.PI) / 180;
       const spacing = Math.min(0.36, 2.35 / won.length) * w;

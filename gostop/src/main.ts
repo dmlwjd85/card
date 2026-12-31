@@ -5,7 +5,9 @@ import { reaction } from './reactions';
 import {
   chime,
   lineSettings,
+  nextOf,
   previewCard,
+  readyCue,
   readyCards,
   seatPlates,
   seatVoices,
@@ -25,11 +27,12 @@ import '@fontsource/east-sea-dokdo/400.css';
 import './style.css';
 import QRCode from 'qrcode';
 import { clearTicket, makeTicket, readTicket, saveTicket } from '../../shared/resume-kit';
-import { score, month } from './cards';
-import { act, type Game } from './engine';
-import { bloom, cardHit, effects, finale, hit, readyWords, sampleEffect, type Effect } from './fx';
+import { isJoker, month } from './cards';
+import { act, tally, type Game } from './engine';
+import { extraKeys, extras, usual, type Extra } from './rules';
+import { bloom, cardHit, effects, finale, hit, readyWords, sampleEffect, sceneOf, type Effect } from './fx';
 import { sfx, unlock } from './sound';
-import { clearStage, warmStage } from './stage';
+import { acts, clearStage, warmStage } from './stage';
 import {
   automate,
   create,
@@ -52,9 +55,17 @@ const params = new URL(location.href).searchParams;
 const base = location.origin + location.pathname;
 const pref = (key: string) => localStorage.getItem('gs-' + key);
 const save = (key: string, v: string) => localStorage.setItem('gs-' + key, v);
+// 패 빛깔을 실제 화투에 맞춘 뒤 처음 열 때, 검은 바탕을 쓰던 기기도 한 번만 알아보기 쉬운 기본 패로 시작한다.
+if (!pref('colors')) {
+  save('colors', '1');
+  if (pref('skin') === 'pearl') save('skin', 'ivory');
+}
 let skin: Skin = keys.find((k) => k === pref('skin')) ?? 'ivory';
 let effect: Effect = (Object.keys(effects) as Effect[]).find((k) => k === pref('effect')) ?? 'auto';
 let sound = pref('sound') !== 'off';
+// 마지막에 고른 조커 장수를 기억한다. 처음에는 가장 흔한 두 장(쌍피와 쓰리피)이다.
+let jokerCount = Number(pref('jokers') ?? 2);
+let chosenExtras: Extra[] = pref('extras') === null ? usual : extraKeys.filter((k) => pref('extras')!.split(',').includes(k));
 let state: View | undefined,
   practice: Room | undefined,
   qr = '',
@@ -162,7 +173,9 @@ function feel(value: string, rev: number) {
   }
   sfx('throw');
   if (phone) return;
-  speakCard(Number(value.slice(4)), state!.me);
+  const id = Number(value.slice(4));
+  if (isJoker(id)) speakCue('joker', state!.me, nextOf(state!.game!));
+  else speakCard(id, state!.me);
   spokenRev = rev;
 }
 function sendMove(value: string, rev: number) {
@@ -368,8 +381,18 @@ function receive(v: View, animated = false, nextBoard?: Element) {
       seatPlates((seat) => state && app.querySelector('.seat' + angle(state, seat) + ' .name'));
       warmVoice();
       warmStage();
-      speakCue('deal', v.game.turn, v.game, 350);
+      // 총통이면 패를 펴자마자 끝나고, 나가리 다음이면 배판을 알린다.
+      const lucky = v.game.notes.includes('총통');
+      if (lucky) opening('chongtong', v.game.winner, 1500);
+      else if (v.game.stake > 1) opening('baepan', v.game.turn, 500);
+      else speakCue('deal', v.game.turn, v.game, 350);
+      const result = app.querySelector<HTMLElement>('.finish');
+      if (result) result.style.animationDelay = '3600ms';
     }
+    // 판을 펴자마자 바닥에 있던 조커는 선의 피가 된다. 까닭을 모르면 이상해 보이니 알려 준다.
+    const lead = v.game.players[v.game.lead];
+    const gift = v.game.played.length ? [] : lead.won;
+    if (gift.length && gift.every(isJoker)) notify(lead.name + ' · 바닥에 깔린 조커 ' + gift.length + '장을 가져갔어요');
     sfx('deal');
     const deck = app.querySelector('.pile')?.getBoundingClientRect();
     const deal = Array.from(app.querySelectorAll<HTMLElement>('.held,.stack .card'));
@@ -395,7 +418,7 @@ function receive(v: View, animated = false, nextBoard?: Element) {
         const prev = old.players[i];
         if (player.won.length <= prev.won.length) return;
         const seat = app.querySelector('.seat' + angle(v, i));
-        const delta = score(player.won).total - score(prev.won).total;
+        const delta = tally(v.game!, player.won).total - tally(v.game!, prev.won).total;
         const target = seat?.querySelector(delta > 0 ? '.name b' : '.name');
         target?.animate(
           [
@@ -427,6 +450,8 @@ function receive(v: View, animated = false, nextBoard?: Element) {
     if (notes.length && (effect === 'calm' || !(v.mode === 'normal' || v.host))) notify(notes.join(' · '));
     if (v.mode === 'normal' || v.host) show = ending(old, v);
   }
+  // 내 차례가 돌아오면 짧은 소리로도 알린다.
+  if (v.game && v.game.phase !== 'end' && v.game.turn === v.me && old && (old.turn !== v.me || old.round !== v.game.round)) sfx('turn', { gain: 1.5 });
   if (v.game && (v.mode === 'normal' || v.host)) wakeTurn(v);
   if (practice && v.game && v.game.phase !== 'end' && v.game.players[v.game.turn].bot) {
     clearTimeout(timer);
@@ -434,6 +459,17 @@ function receive(v: View, animated = false, nextBoard?: Element) {
       if (practice && automate(practice)) void presentPractice();
     }, Math.max(show + 450, thinkTime(practice.game!)));
   }
+}
+// 판을 펴면서 한 번 크게 알린다.
+function opening(word: 'chongtong' | 'baepan', seat: number, ms: number) {
+  const { game } = state!;
+  readyWords([{ kind: 'snatch', moment: 'end', word }], skin);
+  speakCue(word, seat, game!, ms);
+  sfx(word === 'chongtong' ? 'gwang' : 'set', { at: ms });
+  if (effect === 'calm') return notify(word === 'chongtong' ? '총통' : '배판 ×' + game!.stake);
+  window.setTimeout(() => {
+    if (state?.game?.rev === game!.rev) acts.snatch(sceneOf(document, angle(state, seat)), word);
+  }, ms);
 }
 let practiceSeed = 0;
 let nudge = 0;
@@ -458,7 +494,9 @@ function wakeTurn(v: View) {
   const game = v.game!;
   clearTimeout(nudge);
   if (game.phase === 'end') return;
-  if (game.players[v.me]?.hand.length) readyCards(v.me, game.players[v.me].hand);
+  const mine = game.players[v.me]?.hand ?? [];
+  readyCards(v.me, mine);
+  if (game.turn === v.me && mine.some(isJoker)) readyCue('joker', v.me, nextOf(game));
   if (game.players[game.turn].bot) return;
   const wait = (again: number) => {
     nudge = window.setTimeout(() => {
@@ -635,7 +673,7 @@ function handle(cmd: string) {
     case 'table':
     case 'solo':
       if (useCloud && key !== 'solo') void import('./online').then((m) => m.connect()).catch(() => {});
-      modal(setup(key));
+      modal(setup(key, jokerCount, chosenExtras));
       // 사람 수를 고르는 동안 목소리를 받아 두면 첫 패부터 말이 나온다.
       warmVoice();
       break;
@@ -754,16 +792,17 @@ function handle(cmd: string) {
       modal(`<h2>고스톱 하는 법</h2>
  <p>일반 모드에서는 한 화면에서, 판깔기에서는 태블릿을 가운데 놓고 각자 폰을 가로로 들어요. 방 번호 또는 QR로 입장해요.</p>
  <h3>같은 달 맞추기</h3><p>손패를 누르거나 위로 밀면 더미에서 한 장을 자동으로 뒤집어요. 같은 달 바닥패가 2장이면 원하는 패를 골라요. 금색 테두리는 맞는 패예요.</p>
+ <h3>조커</h3><p>방을 만들 때 조커를 몇 장 넣을지 골라요. 조커는 쌍피나 쓰리피로 치고 어느 달과도 짝이 맞지 않아요. 손에서 내면 내 피가 되고, 더미에서 한 장을 받아 한 번 더 내요. 더미에서 나오면 뒤집은 사람이 갖고 한 장 더 뒤집어요. 처음 바닥에 깔린 조커는 선이 가져가요.</p>
  <h3>점수와 고·스톱</h3><p>맞고는 7점, 고스톱은 3점부터 스톱으로 승리하거나 고로 계속해요. 삼광 3점(비삼광 2점), 사광 4점, 오광 15점. 홍단·청단·초단 각 3점, 고도리 5점. 열끗과 띠는 5장부터, 피는 10장부터 한 장당 1점씩 올라요.</p>
  <h3>네 명이 모이면</h3><p>선 다음부터 참가 여부를 정하고 마지막 후보가 남으면 광을 팔아요. 광이 없으면 무료로 쉬어요. 판이 끝나면 승자가 선이 돼요. 가상 머니는 음수도 허용해요.</p>
- <p>같은 달 3장이면 흔들기 또는 폭탄으로 배수를 올려요. 폭탄은 남은 두 차례에 손패 없이 뒤집을 수 있어요. 피박·광박·멍따는 각 2배, 고박은 대신 지불해요.</p><p>20분간 조작이 없으면 방과 기록이 모두 삭제돼요.</p>`);
+ <p>같은 달 3장이면 흔들기 또는 폭탄으로 배수를 올려요. 폭탄은 남은 두 차례에 손패 없이 뒤집을 수 있어요. 피박·광박·멍따는 각 2배, 고박은 대신 지불해요.</p><h3>특별 규칙</h3><p>방을 만들 때 켜고 꺼요. 돈을 주고받는 규칙은 나는 점수(맞고 7점, 고스톱 3점)를 기준으로 셈해요.</p><p>${extraKeys.map((k) => '<b>' + extras[k].name + '</b> ' + extras[k].detail).join('<br>')}</p><p>20분간 조작이 없으면 방과 기록이 모두 삭제돼요.</p>`);
       break;
     case 'score':
       modal(
         '<h2>현재 점수</h2>' +
           state!
             .game!.players.map((p) => {
-              const q = score(p.won);
+              const q = tally(state!.game!, p.won);
               return `<h3>${p.name} · ${q.total}점 · ${money(p.cash)}</h3><p>광 ${q.g} · 열끗 ${q.a} · 띠 ${q.b} · 피 ${q.p}<br>${Object.entries(
                 q.points,
               )
@@ -788,7 +827,13 @@ document.addEventListener('submit', (e) => {
       unit: Number(f.get('unit')),
       sale: Number(f.get('sale')),
       firstBot: styles.find((k) => k === f.get('firstBot')),
+      jokers: Number(f.get('jokers')),
+      extras: extraKeys.filter((k) => f.getAll('extra').includes(k)),
     };
+  if (f.has('jokers')) {
+    save('jokers', String((jokerCount = rules.jokers)));
+    save('extras', (chosenExtras = rules.extras).join());
+  }
   if (mode === 'join') send('find', { code: f.get('code') });
   else if (mode === 'master') {
     send('master', { pin: f.get('pin') });
@@ -892,6 +937,8 @@ dialog.addEventListener('input', (event) => {
 });
 dialog.addEventListener('change', (event) => {
   const field = event.target;
+  if (field instanceof HTMLInputElement && field.name === 'extra')
+    dialog.querySelector('.extras summary b')!.textContent = dialog.querySelectorAll('.extras input:checked').length + '개 켜짐';
   if (field instanceof HTMLSelectElement && field.name === 'firstBot') {
     const key = styles.find((k) => k === field.value);
     dialog.querySelector('.strategy')!.textContent = key

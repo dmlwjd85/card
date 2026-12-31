@@ -245,6 +245,22 @@ export const acts = {
     play('nagari', s);
     word('nagari', s.mid.x, s.mid.y, 'fall', 1400);
   },
+  joker(s: Scene) {
+    play('joker', s);
+    word('joker', ...beside(s, 0.16), 'pop', 950, 0, 0.94);
+    quake(6, 240);
+  },
+  // 바로 돈을 받는 일. 글자는 판 위쪽에 찍어 날아가는 엽전을 가리지 않는다.
+  bonus(s: Scene, name: string) {
+    play('sell', s);
+    word(name, s.mid.x, s.mid.y - least() * 0.12, 'slam', 1300, 0, 0.94);
+    quake(8, 300, 110);
+  },
+  snatch(s: Scene, name: string) {
+    play('stop', s);
+    word(name, s.mid.x, s.mid.y, 'slam', 1800, 0, 1.12);
+    quake(15, 520, 110);
+  },
   sell(s: Scene) {
     play('sell', s);
     word('sell', s.mid.x, s.mid.y, 'pop', 1200, 0, 0.9);

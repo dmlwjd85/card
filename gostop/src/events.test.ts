@@ -5,6 +5,7 @@ import { cues, members, table } from './banter';
 import { happenings, holdAt, roll } from './events';
 import { placeCards } from './floor';
 import { create, practiceView, start } from './room';
+import { extraKeys } from './rules';
 import { sequence, timing, turnDuration } from './turn';
 
 function table2(floor: number[], hand: number[], deck: number[]) {
@@ -61,16 +62,17 @@ it('흔들기는 판을 멈추지 않고, 큰일은 모든 기기에서 같은 �
   expect([landAt, flipAt, drawAt, gatherAt, duration]).toEqual([landAt, flipAt, drawAt, gatherAt, duration].sort((x, y) => x - y));
 });
 it('모든 글자 그림이 있고 고·스톱·족보마다 외칠 말이 있다', () => {
-  const words = 'bomb jjok ttadak ppuk jappuk eat sweep shake go1 go2 go3 go4 stop nagari sell godori hongdan cheongdan chodan samgwang bisamgwang sagwang ogwang gobak gwangbak pibak meongtta';
+  const words = 'bomb jjok ttadak ppuk jappuk eat sweep shake go1 go2 go3 go4 stop nagari sell godori hongdan cheongdan chodan samgwang bisamgwang sagwang ogwang gobak gwangbak pibak meongtta joker cheotppuk yeonppuk samyeonppuk samppuk cheotttadak chongtong baepan';
   for (const word of words.split(' ')) expect(existsSync(`src/art/fx/word/${word}.webp`), word).toBe(true);
   for (const m of members) for (const cue of cues) expect(table[m].says[cue].length, m + cue).toBeGreaterThan(0);
 });
 it('끝까지 둔 판에서 모든 일이 이름과 함께 나온다', () => {
   const seen = new Set<string>();
-  for (let round = 0; round < 260; round++) {
-    const room = create('', 'me', '나', 'normal', 2 + (round % 3), { ...defaults });
+  for (let round = 0; round < 420; round++) {
+    const room = create('', 'me', '나', 'normal', 2 + (round % 3), { ...defaults, jokers: round % 7, extras: extraKeys });
     start(room);
     const g = room.game!;
+    if (g.notes.includes('총통')) seen.add('snatch');
     for (let i = 0; i < 400 && g.phase !== 'end'; i++) {
       const before = structuredClone(g);
       const p = g.players[g.turn];
@@ -83,7 +85,7 @@ it('끝까지 둔 판에서 모든 일이 이름과 함께 나온다', () => {
       list.forEach((h) => h.kind === 'set' && expect(h.cards!.length).toBeGreaterThan(2));
     }
   }
-  for (const kind of ['bomb', 'jjok', 'ttadak', 'ppuk', 'eat', 'sweep', 'go', 'stop', 'nagari', 'sell', 'set', 'bak'])
+  for (const kind of ['bomb', 'jjok', 'ttadak', 'ppuk', 'eat', 'sweep', 'go', 'stop', 'nagari', 'sell', 'set', 'bak', 'joker', 'bonus'])
     expect(seen, kind).toContain(kind);
 });
 it('주사위는 기기마다 같고 고르게 나온다', () => {
