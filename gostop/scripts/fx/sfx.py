@@ -64,13 +64,22 @@ def snap(x, punch=2.2, hold=.012, tail=.034, drive=1.9):
     x = x/max(1e-6, np.abs(x).max()); t = np.arange(len(x))/SR; on = int(np.argmax(np.abs(x) > .10)); u = np.maximum(0, t-on/SR); y = x*(1+punch*np.exp(-u/.0021))*np.exp(-np.maximum(0, u-hold)/tail); y = np.tanh(y*drive/(1+punch*.55))/np.tanh(drive); return y[max(0, on-24):]
 
 
+# 묵직함: 날카로운 시작은 그대로 두고, 120~700Hz 몸통이 더 오래 남아 받친다. 태블릿 스피커는 200Hz 아래를 거의 못 내므로
+# 낮은 소리를 살짝 찌그러뜨려 그 위 배음(300~700Hz)으로도 무게가 들리게 한다. 몸통이 시작보다 커지면 다시 '퍽'이 된다.
+def weigh(top, low, body=.8, hold=.018, tail=.055, bite=2.6):
+    low = low/max(1e-6, np.abs(low).max()); t = np.arange(len(low))/SR; low = np.tanh(low*bite)/np.tanh(bite); low = signal.sosfilt(signal.butter(2, 760, 'low', fs=SR, output='sos'), low)*np.minimum(1, t/.0010)*np.exp(-np.maximum(0, t-hold)/tail)
+    top = top/max(1e-6, np.abs(top).max()); n = max(len(top), len(low)); y = np.zeros(n); y[:len(top)] += top; y[:len(low)] += low*body; return np.tanh(y*1.25)/np.tanh(1.25)
+
+
+wide = lambda i, r=.7: cut(B('0561'), DJ[i % 6], .20, r, hp=140, lp=680)          # 바닥이 받아 주는 몸통
+desk = lambda r=.8: cut(B('2341'), None, .22, r, hp=130, lp=420)                   # 상이 울리는 소리
 def small(x, wet=.10, t=.09): return room(np.concatenate([x, np.zeros(int(t*SR))]), wet, t, 8200)
 
 
 for i in range(3): save(f'pick{i}', cut(K(f'card-slide-{i+1}'), None, .07, 1.35, hp=700), .035)
 for i in range(3): save(f'throw{i}', mix((cut(B('0572'), [.05, 1.05, 6.5][i], .11, 1.6, hp=700, head=.012), .8, 0), (cut(K(f'card-slide-{i+4}'), None, .08, 1.35, hp=1400), .7, .004), (tick(i, 1.1), .25, .0)), .075)
-for i in range(5): save(f'slap{i}', small(snap(mix((clap_(i, 1.08+.05*i), 1., 0), (palm(i, .50+.03*i), 1.15, .0002), (edge(i, 1.05), .45, .0004), (tick(i, 1.), .28, 0), (clap_(i+3, 1.34), .42, .0085+.001*i), (belly(i), .30, .0008))), .09), .20)
-for i in range(4): save(f'smack{i}', small(snap(mix((clap_(i+4, .98), 1.15, 0), (palm(i+1, .44+.03*i), 1.5, .0002), (clap_(i, 1.22), .85, .0105), (tick(i+1, .9), .36, 0), (edge(i+1, .95), .5, .0006), (cut(B(['2949', '2951'][i % 2]), None, .06, 1.25, hp=900), .7, .0006), (belly(i+1, .56), .42, .0008), (drum(.95+.05*i), .42, .0010)), 2.6, .016, .044, 2.2), .15, .16), .30)
+for i in range(5): save(f'slap{i}', small(weigh(snap(mix((clap_(i, .98+.04*i), 1., 0), (palm(i, .46+.02*i), 1.3, .0002), (edge(i, .95), .36, .0004), (tick(i, .9), .16, 0), (clap_(i+3, 1.2), .36, .0085+.001*i)), 2.0, .014, .036), mix((wide(i, .68+.02*i), 1., 0), (desk(.95), .55, .0010)), .33, .015, .044), .10, .11), .30)
+for i in range(4): save(f'smack{i}', small(weigh(snap(mix((clap_(i+4, .90), 1.15, 0), (palm(i+1, .41+.02*i), 1.7, .0002), (clap_(i, 1.12), .75, .0105), (tick(i+1, .8), .20, 0), (edge(i+1, .88), .42, .0006), (cut(B(['2949', '2951'][i % 2]), None, .08, 1.05, hp=700), .85, .0006)), 2.5, .018, .046, 2.2), mix((wide(i+1, .58+.02*i), 1., 0), (desk(.78+.04*i), .70, .0010)), .46, .021, .058, 2.9), .15, .19), .43)
 for i in range(3): save(f'flip{i}', mix((cut(K(f'card-slide-{[7,8,6][i]}'), None, .20, 1.05, hp=500), 1, 0), (cut(K('card-fan-1'), None, .12, 1.3, hp=1500), .3, .05)), .06)
 for i in range(2): save(f'gather{i}', mix((cut(K(f'card-shove-{i*2+2}'), None, .28, 1.1, hp=350), 1, 0), (cut(K('card-fan-2'), None, .22, 1.35, hp=900), .4, .05)), .085)
 save('deal', mix(*[(cut(K(f'card-slide-{i%8+1}'), None, .10, 1.15+.04*(i % 3), hp=600), .7+.3*(i % 2), i*.062) for i in range(14)]), .09)
@@ -81,8 +90,8 @@ save('chime', cut(B('2089'), None, 1.1, .9, fade=.8), .07)
 kiss = cut(B('2202'), None, .18, .92, hp=500)
 save('jjok', room(mix((kiss, .9, 0), (cut(B('0211'), 1.38, .10, 1.35, lp=5000), .8, .03), (pap(2, .9), .35, 0), (cut(B('2089'), None, .9, 1.25, fade=.8), .42, .07)), .16, .35), .17)
 crack = lambda n, r=1., t=None: cut(B(n), t, .16, r, hp=250)
-save('tta', small(snap(mix((clap_(7, 1.02), 1., 0), (palm(5, .48), 1.4, .0002), (crack('2949', 1.2), .9, 0), (tick(2, 1.), .4, 0), (clap_(1, 1.3), .7, .010), (belly(2, .6), .40, .0008), (drum(1.), .36, .001)), 2.6, .014, .038, 2.2), .15, .16), .33)
-save('dak', room(mix((snap(mix((clap_(8, .94), 1.1, 0), (palm(6, .42), 1.6, .0002), (clap_(5, 1.16), .9, .011), (crack('2951', 1.05), .9, 0), (tick(3, .9), .5, 0), (belly(3, .5), .55, .0008), (drum(.78), .62, .001)), 3., .020, .060, 2.3), 1., 0), (cut(B('2314'), None, .7, 1.2, hp=3200, fade=.9), .16, .006)), .16, .32, 7600), .38)
+save('tta', small(weigh(snap(mix((clap_(7, .94), 1., 0), (palm(5, .44), 1.6, .0002), (crack('2949', 1.05), 1., 0), (tick(2, .85), .22, 0), (clap_(1, 1.18), .6, .010)), 2.5, .015, .040, 2.2), mix((wide(2, .60), 1., 0), (desk(.86), .70, .001)), .44, .018, .046, 2.8), .15, .18), .46)
+save('dak', room(mix((weigh(snap(mix((clap_(8, .86), 1.1, 0), (palm(6, .39), 1.8, .0002), (clap_(5, 1.05), .8, .011), (crack('2951', .92), 1.05, 0), (tick(3, .8), .28, 0)), 2.9, .022, .062, 2.3), mix((wide(3, .52), 1., 0), (desk(.66), .85, .001)), .62, .028, .085, 3.1), 1., 0), (cut(B('2314'), None, .7, 1.1, hp=3000, fade=.9), .11, .006)), .17, .38, 6600), .50)
 save('ppuk', room(mix((cut(W('splash_04'), None, .55, .72), 1., 0), (cut(W('slime_01'), None, .32, .66), .95, .0), (thud(4, .42), 1.1, 0), (cut(W('slime_09'), None, .5, .62), .5, .16), (cut(B('2341'), None, .55, .55, lp=700), .7, .02)), .12, .35), .27)
 save('womp', mix((cut(B('2333'), None, .34, .80, lp=1500), 1, 0), (cut(B('2338'), None, .34, .80, lp=1500), 1, .24), (cut(B('2341'), None, .85, .72, lp=1500), 1.1, .50)), .13)
 save('eat', room(mix((cut(W('splash_12'), None, .30, 1.15), .5, 0), (cut(K('chips-handle-1'), None, .4, 1.), .7, .05), (cut(B('0194'), 2.9, .55, 1.05, fade=.7), .75, .08), (cut(B('2089'), None, .9, 1.05, fade=.8), .35, .10)), .14, .4), .17)
