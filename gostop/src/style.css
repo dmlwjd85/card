@@ -284,6 +284,30 @@ h1 {
   color: ivory;
   font: bold 65cqw/1 serif;
 }
+.seal.worth {
+  width: 24%;
+}
+.seal.worth > span {
+  font: 800 50cqw/1 system-ui;
+  letter-spacing: -0.04em;
+}
+/* 깔린 패의 달 숫자. 손패의 숫자와 같은 모양이다. */
+.card .month {
+  position: absolute;
+  z-index: 1;
+  left: 0;
+  top: 0;
+  padding: 0.1em 0.34em 0.14em;
+  color: #ffeebe;
+  background: #081e1ce6;
+  border-radius: 0 0 0.34em 0;
+  font: 700 max(10px, calc(var(--w) * 0.235)) / 1.12 system-ui;
+  white-space: nowrap;
+  transition: opacity 0.16s;
+}
+.solo-piece.taken .month {
+  opacity: 0;
+}
 .fan :is(.pearl, .ivory):after {
   background: linear-gradient(120deg, transparent 36%, #fff5 48%, transparent 58%);
   background-size: 300%;
@@ -407,6 +431,78 @@ label input {
   padding: 0.72em 0.1em;
   text-align: center;
   font-size: 0.94em;
+}
+.jokers {
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 14px 0 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.jokers legend {
+  padding: 0 0 7px;
+}
+.jokers label {
+  min-width: 34px;
+}
+.jokers + small {
+  display: block;
+  margin: 7px 0 4px;
+}
+.extras {
+  margin: 12px 0 14px;
+  border: var(--edge);
+  border-radius: 10px;
+  padding: 0 12px;
+}
+.extras summary {
+  padding: 11px 0;
+  cursor: pointer;
+}
+.extras summary b {
+  float: right;
+  color: var(--gold);
+  font-weight: 600;
+}
+.extras label {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 9px 0;
+  border-top: 1px solid #cfac7333;
+  cursor: pointer;
+}
+.extras input {
+  flex: none;
+  width: 21px;
+  height: 21px;
+  margin: 1px 0 0;
+  accent-color: var(--gold);
+}
+.extras label > span {
+  flex: 1;
+  text-align: left;
+}
+.extras span b {
+  display: block;
+  color: var(--gold);
+}
+.chosen {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.chosen span {
+  padding: 2px 8px;
+  border: var(--edge);
+  border-radius: 99px;
+  font-size: 13px;
+}
+.gameTop em {
+  color: #ffb65c;
+  font-style: normal;
+  font-weight: 700;
 }
 .modes input:disabled + span {
   opacity: 0.35;
@@ -1410,6 +1506,91 @@ dialog[open] {
   .held:hover:not(:disabled):not(:active) {
     transform: translateY(-7%) scale(1.04);
     z-index: 2;
+  }
+}
+/* 내 차례: 판과 손패 칸에 금빛 테가 켜진다. 빛은 미리 그려 두고 투명도만 움직여 느린 기기에서도 가볍다. */
+.rack {
+  position: relative;
+}
+.felt > .lamp,
+.rack > .lamp {
+  position: absolute;
+  z-index: 3;
+  inset: 0;
+  border-radius: 11px;
+  pointer-events: none;
+  opacity: 0;
+  will-change: opacity;
+  transition: opacity 0.22s;
+}
+.felt > .lamp {
+  box-shadow:
+    inset 0 0 0 3px #ffe08c,
+    inset 0 0 26px 4px #ffc542b3,
+    inset 0 0 90px #ffbe3c3d;
+}
+.rack > .lamp {
+  z-index: 0;
+  inset: 2px 6px 0;
+  background: radial-gradient(ellipse at 50% 100%, #ffc64752, #ffc6470f 70%);
+  box-shadow:
+    inset 0 0 0 2px #ffe08c,
+    inset 0 0 22px 2px #ffc54299;
+}
+.rack > * {
+  position: relative;
+  z-index: 1;
+}
+.my-turn .felt > .lamp,
+.my-turn .rack > .lamp {
+  opacity: 1;
+  animation: glow 0.95s ease-in-out infinite alternate;
+}
+.my-turn .bar {
+  color: #ffe9ae;
+  font-weight: 700;
+}
+.my-turn .gameTop b {
+  color: #ffe093;
+}
+@keyframes glow {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0.5;
+  }
+}
+/* 판깔기 공용 판은 차례인 사람 쪽 가장자리가 빛난다. */
+.table:is(.side0, .side1, .side2, .side3) .felt > .lamp {
+  opacity: 1;
+  animation: glow 0.95s ease-in-out infinite alternate;
+}
+.side0 .felt > .lamp {
+  box-shadow:
+    inset 0 -5px 0 #ffe08c,
+    inset 0 -46px 44px -26px #ffc542d9;
+}
+.side1 .felt > .lamp {
+  box-shadow:
+    inset 5px 0 0 #ffe08c,
+    inset 46px 0 44px -26px #ffc542d9;
+}
+.side2 .felt > .lamp {
+  box-shadow:
+    inset 0 5px 0 #ffe08c,
+    inset 0 46px 44px -26px #ffc542d9;
+}
+.side3 .felt > .lamp {
+  box-shadow:
+    inset -5px 0 0 #ffe08c,
+    inset -46px 0 44px -26px #ffc542d9;
+}
+@media (prefers-reduced-motion: reduce) {
+  .my-turn .felt > .lamp,
+  .my-turn .rack > .lamp,
+  .table .felt > .lamp {
+    animation: none !important;
   }
 }
 /* 차례 표시: 빛나는 테두리를 따로 얹고 투명도만 움직인다. 그림자 크기를 움직이면 쉬는 동안에도 계속 새로 칠한다. */

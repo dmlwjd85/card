@@ -1,4 +1,4 @@
-import { group, kind, month } from './cards';
+import { group, isJoker, kind, month } from './cards';
 import type { Game } from './engine';
 import { happenings, type Happening } from './events';
 import { faceUrl, type Skin } from './skins';
@@ -22,6 +22,7 @@ export function hit(pan = 0, strong = false, at = 0): Stop {
 // 월마다 다른 음높이. 광은 종소리 화음, 열끗은 종, 띠는 비단 스치는 소리, 피는 나무 소리.
 const scale = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24, 26];
 export function cardHit(id: number, pan = 0, strong = false, at = 0): Stop[] {
+  if (isJoker(id)) return [sfx('joker', { pan, at })];
   const rate = 2 ** ((scale[month(id) - 1] - 12) / 12);
   const list: Stop[] = [hit(pan, strong, at)];
   const rank = group(id);
@@ -36,18 +37,24 @@ export function cardHit(id: number, pan = 0, strong = false, at = 0): Stop[] {
 export function cardEffect(id: number) {
   const rank = kind(id);
   const tint =
-    { 광: '#ffdc6b', 열끗: '#9affea', 홍단: '#ff5442', 청단: '#55b5ff', 초단: '#99fa86', 띠: '#ffa0cd', 쌍피: '#e1b4ff', 피: '#ffe5bc' }[rank] ?? '#ffffff';
+    { 광: '#ffdc6b', 열끗: '#9affea', 홍단: '#ff5442', 청단: '#55b5ff', 초단: '#99fa86', 띠: '#ffa0cd', 쌍피: '#e1b4ff', 쓰리피: '#ffb35c', 피: '#ffe5bc' }[rank] ?? '#ffffff';
   return {
     rank,
     tint,
     tile: month(id),
     twist: [44, -34, 24, -18][group(id)],
-    power: rank === '쌍피' ? 1.08 : [1.15, 1.05, 1, 0.94][group(id)],
+    power: isJoker(id) ? 1.15 : rank === '쌍피' ? 1.08 : [1.15, 1.05, 1, 0.94][group(id)],
   };
 }
 const blossoms = [[5], [0], [1], [2], [2, 5], [0, 4], [4, 5], [3], [3], [4], [2], [2, 5]];
 export function bloom(id: number, x: number, y: number, width: number, duration: number, delay = 0) {
-  const { tile, twist, power } = cardEffect(id);
+  const { tile, twist, power, tint } = cardEffect(id);
+  // 조커는 어느 철도 아니다. 꽃 대신 금빛 고리와 불티가 돈다.
+  if (isJoker(id)) {
+    draw('ring', x, y, width * 3.4, duration, delay, tint);
+    draw('embers', x, y, 18, width * 2, duration * 1.2, delay, tint);
+    return;
+  }
   const size = Math.min(width * 2.93 * power, innerWidth * 0.91, innerHeight * 0.93);
   draw('season', tile, x, y, size, twist, duration, delay);
 }
@@ -61,7 +68,7 @@ export function clack(key: Effect, id: number, x: number, y: number, width: numb
   draw('star', x, y, width * 2.7, 200, 0, tint);
   draw('ring', x, y, width * 3.5, 400, 0, tint);
   draw('embers', x, y, e.count, width * 2.1, 560, 0, tint);
-  if (key === 'auto') draw('petals', x, y, blossoms[month(id) - 1], 7, width * 2, 820);
+  if (key === 'auto') draw('petals', x, y, blossoms[month(id) - 1] ?? [3, 1], 7, width * 2, 820);
 }
 export function sampleEffect(key: Effect) {
   const x = innerWidth / 2;
@@ -103,6 +110,8 @@ export function strikeSound(h: Happening, pan: number, at: number): Stop[] {
       return [sfx('eat', to)];
     case 'sweep':
       return [sfx('sweep', { at })];
+    case 'joker':
+      return [sfx('joker', to)];
     default:
       return [];
   }
@@ -110,7 +119,7 @@ export function strikeSound(h: Happening, pan: number, at: number): Stop[] {
 export function strike(h: Happening, scene: Scene, key: Effect) {
   if (key === 'calm') return;
   if (h.kind === 'eat' || h.kind === 'jappuk') acts.eat(scene, h.word);
-  else if (h.kind === 'bomb' || h.kind === 'jjok' || h.kind === 'ttadak' || h.kind === 'ppuk' || h.kind === 'sweep')
+  else if (h.kind === 'joker' || h.kind === 'bomb' || h.kind === 'jjok' || h.kind === 'ttadak' || h.kind === 'ppuk' || h.kind === 'sweep')
     acts[h.kind](scene);
 }
 
@@ -136,6 +145,16 @@ export function finale(prev: Game, s: Game, key: Effect, angles: number[], skin:
       sfx(h.word === 'go4' ? 'go3' : h.word, { at: delay });
       if (!calm) window.setTimeout(() => acts.go(scene, h.word), delay);
       at += 1100;
+    } else if (h.kind === 'bonus') {
+      sfx('set', { at: delay });
+      if (!calm) window.setTimeout(() => acts.bonus(scene, h.word), delay);
+      if (!calm) coins(s, angles, prev.turn, 9, delay + 420);
+      at += 1250;
+    } else if (h.kind === 'snatch') {
+      sfx('gwang', { at: delay });
+      sfx('clap', { at: delay + 520 });
+      if (!calm) window.setTimeout(() => acts.snatch(scene, h.word), delay);
+      at += 1400;
     } else if (h.kind === 'stop') {
       sfx('stop', { at: delay + 60 });
       sfx('clap', { at: delay + 420 });
@@ -167,7 +186,10 @@ function pay(prev: Game, s: Game, angles: number[], delay: number) {
   const sold = s.seller >= 0 && prev.phase === 'sell' && s.sold.length > 0;
   const won = s.phase === 'end' && s.winner >= 0;
   if (!sold && !won) return;
-  const payee = won ? s.winner : s.seller;
+  coins(s, angles, won ? s.winner : s.seller, won ? 11 : 7, delay);
+}
+// 광을 판 사람은 받을 때만 나온다.
+function coins(s: Game, angles: number[], payee: number, count: number, delay: number) {
   const plate = (i: number) => {
     const r = document.querySelector('.seat' + angles[i] + ' .name')?.getBoundingClientRect();
     return r && { x: r.left + r.width / 2, y: r.top + r.height / 2 };
@@ -175,9 +197,9 @@ function pay(prev: Game, s: Game, angles: number[], delay: number) {
   const to = plate(payee);
   if (!to) return;
   s.players.forEach((_, i) => {
-    if (i === payee || (won && i === s.seller)) return;
+    if (i === payee || i === s.seller) return;
     const from = plate(i);
-    if (from) draw('coins', from, to, won ? 11 : 7, delay);
+    if (from) draw('coins', from, to, count, delay);
   });
   sfx('coin', { at: delay + 380 });
   sfx('coin', { at: delay + 640, rate: 1.08 });

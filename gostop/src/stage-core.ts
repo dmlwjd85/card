@@ -485,6 +485,16 @@ const scenes = {
     const { mid } = s;
     powder(mid.x, mid.y + least() * 0.12, least() * 0.8, false, 230);
   },
+  // 조커: 엽전과 불티가 솟구치고 그 사람에게 피가 쏟아진다.
+  joker(s: Scene) {
+    const { at, actor } = s;
+    rays(at.x, at.y, at.w * 8.5, 950, 0, 0.75);
+    star(at.x, at.y, at.w * 4.4, 260, 0, '#ffcf5e');
+    ring(at.x, at.y, at.w * 5.6, 480, 0, '#c79bff');
+    embers(at.x, at.y, 26, at.w * 3.6, 820, 0, '#ffcf5e');
+    petals(at.x, at.y, [3, 1, 2], 14, at.w * 2.9, 1000);
+    coins(at, actor, 7, 120);
+  },
   sell(s: Scene) {
     const { mid } = s;
     rays(mid.x, mid.y, least(), 1100, 0, 0.6);

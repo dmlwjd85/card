@@ -1,9 +1,10 @@
 import { choose, type Style } from './opponent';
+import { basis, has, type Extra } from './rules';
 import { placeCards, visibleFloor, type Places } from './floor';
-import { group, kind, month, same, score } from './cards';
+import { group, isJoker, maxJokers, month, same, score, worth } from './cards';
 
 export type Seat = { uid: string; name: string; bot: boolean; style?: Style };
-export type Rules = { start: number; unit: number; sale: number; firstBot?: Style };
+export type Rules = { start: number; unit: number; sale: number; firstBot?: Style; jokers?: number; extras?: Extra[] };
 export const defaults: Rules = { start: 100000, unit: 100, sale: 500 };
 export type Player = Seat & {
   hand: number[];
@@ -14,6 +15,8 @@ export type Player = Seat & {
   threshold: number;
   shakes: number[];
   skips: number;
+  turns: number; // 끝낸 차례 수. 첫뻑과 첫따닥을 가린다.
+  ppuks: number; // 이번 판에 싼 횟수
 };
 export type Phase = 'sell' | 'play' | 'pick' | 'decide' | 'end';
 export type Game = {
@@ -34,11 +37,14 @@ export type Game = {
   bill: string[];
   played: number[];
   drawn: number;
+  jokers: number[]; // 이번 동작에서 더미를 뒤집다가 나온 조커
   pending: number[];
   choices: number[];
   stuck: Record<number, number>;
   sold: number[];
+  stake: number; // 나가리 배판이면 2, 4, 8
 };
+export const tally = (s: Pick<Game, 'rules'>, cards: number[]) => score(cards, has(s.rules, 'gukjin'));
 function shuffle(cards: number[]) {
   for (let i = cards.length - 1; i > 0; i--) {
     const j = Math.floor((crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296) * (i + 1));
@@ -53,7 +59,8 @@ function next(s: Game, i: number) {
 export function deal(seats: Seat[], rules = defaults, prev?: Game): Game {
   const n = seats.length;
   if (n < 2 || n > 4) throw Error('2~4명이 필요해요');
-  const deck = shuffle(Array.from({ length: 48 }, (_, i) => i));
+  const jokers = Math.min(maxJokers, Math.max(0, rules.jokers ?? 0));
+  const deck = shuffle(Array.from({ length: 48 + jokers }, (_, i) => i));
   const lead = prev ? (prev.winner < 0 ? prev.lead : prev.winner) : 0;
   const floor = deck.splice(0, n === 2 ? 8 : 6);
   const players = seats.map(({ uid, name, bot, style }, i) => {
@@ -66,16 +73,22 @@ export function deal(seats: Seat[], rules = defaults, prev?: Game): Game {
       cash,
       before: cash,
       hand: deck.splice(0, n === 2 ? 10 : 7).sort((a, b) => a - b),
-      won: [],
+      won: [] as number[],
       go: 0,
       threshold: n === 2 ? 7 : 3,
       shakes: [],
       skips: 0,
+      turns: 0,
+      ppuks: 0,
     };
   });
-  if ([floor, ...players.map((p) => p.hand)].some((h) => h.some((c) => same(h, c).length === 4)))
-    return deal(seats, rules, prev);
-  return {
+  // 바닥에 깔린 조커는 선이 가져가고, 빈자리는 더미에서 채운다.
+  for (let i = 0; i < floor.length; i++)
+    while (isJoker(floor[i])) players[lead].won.push(...floor.splice(i, 1, deck.shift()!));
+  const four = (cards: number[]) => cards.some((c) => same(cards, c).length === 4);
+  const lucky = players.findIndex((p) => four(p.hand));
+  if (four(floor) || (lucky >= 0 && !has(rules, 'chongtong'))) return deal(seats, rules, prev);
+  const game: Game = {
     players,
     rules,
     lead,
@@ -94,10 +107,31 @@ export function deal(seats: Seat[], rules = defaults, prev?: Game): Game {
     stuck: {},
     played: [],
     drawn: -1,
+    jokers: [],
     pending: [],
     choices: [],
     sold: [],
+    stake: prev && prev.winner < 0 && has(rules, 'nagari') ? Math.min(8, (prev.stake ?? 1) * 2) : 1,
   };
+  if (lucky >= 0) snatch(game, lucky, '총통');
+  return game;
+}
+// 다른 사람마다 기준 점수의 몇 배를 바로 주고받는다.
+function collect(s: Game, w: number, times: number, name: string) {
+  const amount = basis(s.players.length) * times * s.rules.unit;
+  s.players.forEach((p, i) => {
+    if (i === w || i === s.seller) return;
+    p.cash -= amount;
+    s.players[w].cash += amount;
+  });
+  s.bill.push(s.players[w].name + ' ' + name + ' · 한 사람에게 ' + amount.toLocaleString() + '전씩');
+  s.notes.push(name);
+}
+// 총통과 삼뻑: 점수를 셈하지 않고 그 자리에서 이긴다.
+function snatch(s: Game, w: number, name: string) {
+  collect(s, w, s.stake ?? 1, name);
+  s.phase = 'end';
+  s.winner = w;
 }
 function settle(s: Game, w: number) {
   s.phase = 'end';
@@ -107,20 +141,22 @@ function settle(s: Game, w: number) {
     return;
   }
   const winner = s.players[w],
-    v = score(winner.won);
+    v = tally(s, winner.won);
   const base = v.total + Math.min(2, winner.go);
   s.players.forEach((p, i) => {
     if (i === w || i === s.seller) return;
-    const other = score(p.won);
+    const other = tally(s, p.won);
     const factors: string[] = [];
     if (v.g >= 3 && !other.g) factors.push('광박');
     if (v.p >= 10 && other.p > 0 && other.p < (s.players.length === 2 ? 8 : 6)) factors.push('피박');
     if (v.a >= 7) factors.push('멍따');
     if (winner.go > 2) factors.push(winner.go + '고');
     if (winner.shakes.length) factors.push('흔들기');
+    if ((s.stake ?? 1) > 1) factors.push('배판');
     const gobak = s.lastGo !== -1 && s.lastGo !== w;
     const payer = gobak ? s.players[s.lastGo] : p;
     const mult =
+      (s.stake ?? 1) *
       2 **
       (Number(v.g >= 3 && !other.g) +
         Number(factors.includes('피박')) +
@@ -149,16 +185,20 @@ function steal(s: Game, count: number) {
   for (let k = 0; k < count; k++)
     s.players.forEach((p, i) => {
       if (i === s.turn || i === s.seller) return;
-      const c = p.won.find((c) => kind(c) === '피') ?? p.won.find((c) => kind(c) === '쌍피');
+      // 피, 쌍피, 쓰리피 순서로 값이 싼 것부터 내준다.
+      const c = p.won.filter((c) => group(c) === 3).sort((a, b) => worth(a) - worth(b))[0];
       if (c !== undefined) {
         p.won.splice(p.won.indexOf(c), 1);
         s.players[s.turn].won.push(c);
       }
     });
 }
+// 낼 패도, 폭탄 뒤 뒤집을 차례도 남지 않았다. 더미에는 뒤집히지 않은 조커가 남을 수 있어 더미 장수로 세지 않는다.
+const over = (s: Game) => s.players.every((p) => !p.hand.length && !p.skips);
 function finish(s: Game) {
   const p = s.players[s.turn],
-    before = score(p.won);
+    before = tally(s, p.won);
+  const opening = !p.turns++;
   const c = s.played[0],
     d = s.drawn;
   let take = 0;
@@ -173,6 +213,7 @@ function finish(s: Game) {
     } else if (s.pending.length === 4) {
       s.notes.push('따닥');
       take++;
+      if (opening && has(s.rules, 'ttadak')) collect(s, s.turn, 1, '첫따닥');
     }
   }
   for (const m of new Set(s.pending.map(month))) {
@@ -183,14 +224,14 @@ function finish(s: Game) {
       delete s.stuck[m];
     }
   }
-  if (!s.floor.length && s.deck.length) {
+  if (!s.floor.length && !over(s)) {
     s.notes.push('싹쓸이');
     take++;
   }
   p.won.push(...s.pending);
   s.pending = [];
   steal(s, take);
-  const value = score(p.won);
+  const value = tally(s, p.won);
   for (const k of Object.keys(value.points))
     if (!(k in before.points) && !['피', '띠', '열끗'].includes(k)) s.notes.push(k);
   if (value.total >= p.threshold) {
@@ -199,7 +240,7 @@ function finish(s: Game) {
   } else advance(s);
 }
 function advance(s: Game) {
-  if (!s.deck.length) {
+  if (over(s)) {
     settle(s, -1);
     return;
   }
@@ -229,11 +270,25 @@ function resolve(s: Game, choice?: number) {
     return;
   }
   s.drawn = s.deck.pop()!;
+  const p = s.players[s.turn];
+  // 더미에서 나온 조커는 뒤집은 사람이 갖고, 보통 패가 나올 때까지 한 장 더 뒤집는다.
+  while (isJoker(s.drawn)) {
+    s.jokers.push(s.drawn);
+    p.won.push(s.drawn);
+    s.notes.push('조커');
+    if (has(s.rules, 'steal')) steal(s, 1);
+    s.drawn = s.deck.pop()!;
+  }
   if (matches.length === 1 && cards.length === 1 && month(c) === month(s.drawn)) {
     s.floor.push(...s.pending, s.drawn);
     s.pending = [];
     s.stuck[month(c)] = s.turn;
     s.notes.push('뻑');
+    p.ppuks++;
+    // 첫 차례부터 한 번도 안 거르고 쌌을 때만 뻑값을 받는다. 차례마다 두 배가 된다.
+    if (has(s.rules, 'triple') && p.ppuks === 3) return snatch(s, s.turn, '삼뻑');
+    if (has(s.rules, 'first') && p.ppuks === p.turns + 1 && p.ppuks <= 3)
+      collect(s, s.turn, 2 ** p.turns, ['첫뻑', '연뻑', '삼연뻑'][p.turns]);
     finish(s);
     return;
   }
@@ -269,6 +324,7 @@ export function act(s: Game, i: number, rev: number, move: string) {
   const previous = placeCards(visibleFloor(s), s.places);
   s.rev++;
   s.notes = [];
+  s.jokers = [];
   if (move === 'stay') s.turn = next(s, i);
   else if (move === 'sell') {
     s.seller = i;
@@ -285,7 +341,7 @@ export function act(s: Game, i: number, rev: number, move: string) {
     s.turn = s.lead;
     s.notes.push('광팔이');
   } else if (move === 'go') {
-    p.threshold = score(p.won).total + 1;
+    p.threshold = tally(s, p.won).total + 1;
     s.lastGo = i;
     s.notes.push(++p.go + '고');
     advance(s);
@@ -294,6 +350,14 @@ export function act(s: Game, i: number, rev: number, move: string) {
   else if (move.startsWith('shake')) {
     p.shakes.push(month(c));
     s.notes.push(month(c) + '월 흔들기');
+  } else if (move.startsWith('play') && isJoker(c)) {
+    // 낸 조커는 바로 내 피가 된다. 더미에서 한 장을 받아 이어서 한 번 더 낸다.
+    s.played = [c];
+    s.drawn = -1;
+    p.won.push(c);
+    p.hand = [...p.hand.filter((x) => x !== c), s.deck.pop()!].sort((a, b) => a - b);
+    s.notes.push('조커');
+    if (has(s.rules, 'steal')) steal(s, 1);
   } else {
     s.played = move === 'pass' ? [] : move.startsWith('bomb') ? same(p.hand, c) : [c];
     if (move === 'pass') p.skips--;
@@ -306,7 +370,11 @@ export function act(s: Game, i: number, rev: number, move: string) {
     resolve(s);
   }
   // 수거될 패도 이번 동작에서 어디에 떨어지는지 모든 화면에 전달한다.
-  s.places = placeCards([...visibleFloor(s), ...s.played, ...(s.drawn < 0 ? [] : [s.drawn])], previous);
+  const landing = [...visibleFloor(s), ...s.played, ...(s.drawn < 0 ? [] : [s.drawn])];
+  s.places = placeCards(
+    landing.filter((c) => !isJoker(c)),
+    previous,
+  );
   return true;
 }
 export function bot(s: Game) {

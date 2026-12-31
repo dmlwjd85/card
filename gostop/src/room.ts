@@ -1,4 +1,6 @@
 import { styles } from './opponent';
+import { extraKeys } from './rules';
+import { maxJokers } from './cards';
 import { act, bot, deal, type Game, type Rules, type Seat } from './engine';
 export const TTL = 20 * 60 * 1000;
 export const positions = ['아래', '왼쪽', '위', '오른쪽'];
@@ -25,7 +27,8 @@ export function create(code: string, uid: string, name: string, mode: Mode, n: n
     !rules ||
     ![rules.start, rules.unit, rules.sale].every((v) => Number.isInteger(v) && v >= 0 && v <= 10000000) ||
     !rules.start ||
-    !rules.unit
+    !rules.unit ||
+    !(rules.jokers === undefined || (Number.isInteger(rules.jokers) && rules.jokers >= 0 && rules.jokers <= maxJokers))
   )
     throw Error('게임 설정을 확인해 주세요');
   const seats = Array(n).fill(null);
@@ -40,6 +43,8 @@ export function create(code: string, uid: string, name: string, mode: Mode, n: n
       start: rules.start,
       unit: rules.unit,
       sale: rules.sale,
+      jokers: rules.jokers ?? 0,
+      extras: extraKeys.filter((k) => Array.isArray(rules.extras) && rules.extras.includes(k)),
       firstBot: styles.find((k) => k === rules.firstBot),
     },
   };
